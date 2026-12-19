@@ -3,7 +3,7 @@ import { formatMontoInputWithCaret } from '../lib/money';
 import { useCaretRestore } from '../lib/useCaretRestore';
 import DatePickerField from './DatePickerField';
 import SelectField from './SelectField';
-import { Field, FormRow } from './ui';
+import { Banner, Field, FormRow } from './ui';
 
 /**
  * Money input that adds thousands dots while typing and keeps the caret in place.
@@ -100,3 +100,49 @@ export function ReceiptIdentityFields({ values, errors, onChange }) {
     </>
   );
 }
+
+/**
+ * Optional recipient emails (at most two) shared by both receipt forms. When at least one is
+ * filled, the generated PDF is also emailed to them.
+ */
+export function ReceiptEmailFields({ values, errors, onChange }) {
+  const handleChange = (event) => onChange(event.target.name, event.target.value);
+
+  const field = (name, label) => (
+    <Field
+      groupId={`group-${name}`}
+      id={name}
+      label={label}
+      type="email"
+      placeholder="Ej: cliente@correo.com"
+      autoComplete="off"
+      value={values[name]}
+      onChange={handleChange}
+      error={errors.includes(name)}
+      errorMessage="Ingresá un correo válido"
+    />
+  );
+
+  return (
+    <FormRow>
+      {field('email1', 'Correo destinatario')}
+      {field('email2', 'Correo destinatario 2 (opcional)')}
+    </FormRow>
+  );
+}
+
+/** Result of emailing the receipt (`status` is `{ tone, message }` or `null`). */
+export function ReceiptEmailStatus({ status }) {
+  if (!status) return null;
+  return (
+    <Banner
+      id="receiptEmailStatus"
+      tone={status.tone}
+      role={status.tone === 'error' ? 'alert' : 'status'}
+      className="mt-6 px-6 py-4 text-center font-semibold"
+    >
+      {status.message}
+    </Banner>
+  );
+}
+

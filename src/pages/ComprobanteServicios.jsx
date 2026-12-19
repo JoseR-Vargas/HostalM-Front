@@ -1,16 +1,23 @@
 import { useState } from 'react';
 import AdminHeader from '../components/AdminHeader';
 import Footer from '../components/Footer';
-import { ReceiptAmountField, ReceiptIdentityFields } from '../components/ReceiptFields';
+import {
+  ReceiptAmountField,
+  ReceiptEmailFields,
+  ReceiptEmailStatus,
+  ReceiptIdentityFields,
+} from '../components/ReceiptFields';
 import ReceiptTemplate from '../components/ReceiptTemplate';
 import { ADMIN_NAV } from '../components/navLinks';
 import { Button, FormCard, FormRow, PageSection, SectionSubtitle } from '../components/ui';
 import {
   buildServicesReceipt,
   getDefaultReceiptDate,
+  getReceiptRecipients,
   getServicesReceiptFilename,
   validateServicesReceipt,
 } from '../lib/receipts';
+import { EMAIL_SENDING_LABEL, useReceiptEmail } from '../lib/useReceiptEmail';
 import { useReceiptPdf } from '../lib/useReceiptPdf';
 
 const BUTTON_LABEL = 'Generar Comprobante de Servicios';
@@ -22,20 +29,37 @@ export default function ComprobanteServicios() {
     propiedad: '',
     periodo: '',
     fecha: getDefaultReceiptDate(),
+    email1: '',
+    email2: '',
     montoAgua: '',
     montoLuz: '',
   }));
   const [errors, setErrors] = useState([]);
   const { templateRef, processing, generate } = useReceiptPdf();
+  const { sending, status: emailStatus, send: sendEmail, resetStatus: resetEmailStatus } = useReceiptEmail();
 
   const handleChange = (name, value) => setValues((current) => ({ ...current, [name]: value }));
 
-  const handleGenerate = () => {
+  const handleGenerate = async () => {
+    if (processing || sending) return;
     const invalidFields = validateServicesReceipt(values);
     setErrors(invalidFields);
     if (invalidFields.length > 0) return;
 
-    generate(getServicesReceiptFilename(values.cliente, values.periodo));
+    resetEmailStatus();
+    const filename = getServicesReceiptFilename(values.cliente, values.periodo);
+    const blob = await generate(filename);
+    const destinatarios = getReceiptRecipients(values);
+    if (!blob || destinatarios.length === 0) return;
+
+    await sendEmail({
+      blob,
+      filename,
+      tipo: 'servicios',
+      destinatarios,
+      cliente: values.cliente.trim(),
+      periodo: values.periodo,
+    });
   };
 
   const receipt = buildServicesReceipt(values);
@@ -49,6 +73,8 @@ export default function ComprobanteServicios() {
           <SectionSubtitle>Datos del comprobante</SectionSubtitle>
 
           <ReceiptIdentityFields values={values} errors={errors} onChange={handleChange} />
+
+          <ReceiptEmailFields values={values} errors={errors} onChange={handleChange} />
 
           <FormRow>
             <ReceiptAmountField
@@ -73,11 +99,19 @@ export default function ComprobanteServicios() {
 
           <FormRow>
             <div className="mb-8 flex items-end">
-              <Button type="button" id="btnGenerar" className="w-full" processing={processing} onClick={handleGenerate}>
-                {processing ? PROCESSING_LABEL : BUTTON_LABEL}
+              <Button
+                type="button"
+                id="btnGenerar"
+                className="w-full"
+                processing={processing || sending}
+                onClick={handleGenerate}
+              >
+                {sending ? EMAIL_SENDING_LABEL : processing ? PROCESSING_LABEL : BUTTON_LABEL}
               </Button>
             </div>
           </FormRow>
+
+          <ReceiptEmailStatus status={emailStatus} />
         </FormCard>
       </PageSection>
 
