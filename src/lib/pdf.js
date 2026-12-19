@@ -25,7 +25,8 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * Renders the first child of `template` (the hidden, inline-styled receipt sheet) to an
- * A4 PDF and downloads it as `filename`.
+ * A4 PDF, downloads it as `filename` and resolves with that same PDF as a `Blob`
+ * (used to email the exact file that was downloaded).
  *
  * The template wrapper is moved off-screen but made capturable while the PDF is built and
  * restored to its previous style afterwards, even when the generation fails.
@@ -38,10 +39,13 @@ export async function downloadPdf(template, filename) {
     await wait(LAYOUT_WAIT_MS);
     // html2pdf.js is heavy (html2canvas + jsPDF): load it only when a PDF is requested.
     const { default: html2pdf } = await import('html2pdf.js');
-    await html2pdf()
+    const worker = html2pdf()
       .set({ ...PDF_OPTIONS, filename })
-      .from(template.firstElementChild)
-      .save();
+      .from(template.firstElementChild);
+    await worker.save();
+    // The worker keeps the jsPDF document built for `save`, so this reads the same PDF
+    // without capturing the template again.
+    return await worker.outputPdf('blob');
   } finally {
     template.style.cssText = hiddenStyle;
   }

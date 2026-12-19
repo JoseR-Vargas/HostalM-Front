@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const calls = [];
 const save = vi.fn(() => Promise.resolve());
+const PDF_BLOB = new Blob(['%PDF-1.4'], { type: 'application/pdf' });
+const outputPdf = vi.fn(() => Promise.resolve(PDF_BLOB));
 const html2pdf = vi.fn(() => {
   const chain = {
     set: (options) => {
@@ -13,6 +15,7 @@ const html2pdf = vi.fn(() => {
       return chain;
     },
     save,
+    outputPdf,
   };
   return chain;
 });
@@ -43,6 +46,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   calls.length = 0;
   save.mockClear();
+  outputPdf.mockClear();
   html2pdf.mockClear();
 });
 afterEach(() => {
@@ -106,5 +110,19 @@ describe('downloadPdf', () => {
     await assertion;
 
     expect(wrapper.style.cssText).toBe(serialized(HIDDEN_STYLE));
+  });
+
+  it('returns the PDF blob of the same document it downloaded, without capturing twice', async () => {
+    const { wrapper } = buildTemplate();
+
+    const promise = downloadPdf(wrapper, 'a.pdf');
+    await vi.advanceTimersByTimeAsync(150);
+    const blob = await promise;
+
+    expect(blob).toBe(PDF_BLOB);
+    expect(html2pdf).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(outputPdf).toHaveBeenCalledWith('blob');
+    expect(save.mock.invocationCallOrder[0]).toBeLessThan(outputPdf.mock.invocationCallOrder[0]);
   });
 });
