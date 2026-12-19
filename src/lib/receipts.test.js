@@ -7,6 +7,7 @@ import {
   formatReceiptMoney,
   getDefaultReceiptDate,
   getPaymentReceiptFilename,
+  getReceiptRecipients,
   getServicesReceiptFilename,
   parseReceiptAmount,
   validatePaymentReceipt,
@@ -201,5 +202,41 @@ describe('getServicesReceiptFilename', () => {
     expect(getServicesReceiptFilename('Jennifer Martínez', 'Octubre')).toBe(
       'Comprobante_Servicios_Jennifer_Martínez_Octubre.pdf',
     );
+  });
+});
+
+describe('receipt recipient emails', () => {
+  it('accepts empty emails (they are optional)', () => {
+    expect(validatePaymentReceipt({ ...PAYMENT, email1: '', email2: '  ' })).toEqual([]);
+    expect(validateServicesReceipt({ ...SERVICES, email1: '', email2: '' })).toEqual([]);
+  });
+
+  it('accepts one or two valid emails', () => {
+    expect(validatePaymentReceipt({ ...PAYMENT, email1: 'ana@example.com', email2: '' })).toEqual([]);
+    expect(validateServicesReceipt({ ...SERVICES, email1: '', email2: ' luis@example.com ' })).toEqual([]);
+    expect(validatePaymentReceipt({ ...PAYMENT, email1: 'a@example.com', email2: 'b@example.com' })).toEqual([]);
+  });
+
+  it('flags each invalid email after the identity fields and before the amounts', () => {
+    expect(validatePaymentReceipt({ ...PAYMENT, email1: 'ana@', email2: 'no es email', monto: '0' })).toEqual([
+      'email1',
+      'email2',
+      'monto',
+    ]);
+    expect(validateServicesReceipt({ ...SERVICES, email2: 'luis@example' })).toEqual(['email2']);
+  });
+
+  it('lists the trimmed recipients without empty values or duplicates', () => {
+    expect(getReceiptRecipients({ email1: '', email2: '' })).toEqual([]);
+    expect(getReceiptRecipients({})).toEqual([]);
+    expect(getReceiptRecipients({ email1: ' ana@example.com ', email2: '' })).toEqual(['ana@example.com']);
+    expect(getReceiptRecipients({ email1: '', email2: 'luis@example.com' })).toEqual(['luis@example.com']);
+    expect(getReceiptRecipients({ email1: 'a@example.com', email2: 'b@example.com' })).toEqual([
+      'a@example.com',
+      'b@example.com',
+    ]);
+    expect(getReceiptRecipients({ email1: 'ana@example.com', email2: 'ANA@example.com' })).toEqual([
+      'ana@example.com',
+    ]);
   });
 });

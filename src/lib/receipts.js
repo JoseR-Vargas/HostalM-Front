@@ -63,6 +63,27 @@ export function getServicesReceiptFilename(cliente, periodo) {
   return receiptFilename('Comprobante_Servicios', cliente, periodo);
 }
 
+// Optional recipient emails of both receipt forms (at most two).
+export const RECEIPT_EMAIL_FIELDS = ['email1', 'email2'];
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** True for an empty value (the emails are optional) or a well-formed email. */
+function isOptionalEmail(value = '') {
+  const email = value.trim();
+  return email === '' || EMAIL_PATTERN.test(email);
+}
+
+/** Trimmed recipient emails of the form, without empty values or case-insensitive duplicates. */
+export function getReceiptRecipients(values) {
+  const recipients = [];
+  for (const field of RECEIPT_EMAIL_FIELDS) {
+    const email = (values[field] ?? '').trim();
+    if (email && !recipients.some((r) => r.toLowerCase() === email.toLowerCase())) recipients.push(email);
+  }
+  return recipients;
+}
+
 /** Returns the names of the invalid fields, in form order. `amountFields` are validated as amounts. */
 function validateReceipt(values, amountFields) {
   const errors = [];
@@ -70,6 +91,9 @@ function validateReceipt(values, amountFields) {
   if (!values.propiedad.trim()) errors.push('propiedad');
   if (!values.periodo) errors.push('periodo');
   if (!values.fecha) errors.push('fecha');
+  for (const field of RECEIPT_EMAIL_FIELDS) {
+    if (!isOptionalEmail(values[field])) errors.push(field);
+  }
   for (const field of amountFields) {
     if (Number.isNaN(parseReceiptAmount(values[field]))) errors.push(field);
   }

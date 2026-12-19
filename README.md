@@ -60,13 +60,14 @@ En `localhost` la app apunta al backend local `http://localhost:3000`.
 | `/dashboard` | Vouchers recibidos | Admin |
 | `/dashboard-calculator` | Registros de medidores | Admin |
 | `/calcular-pago` | Calculadora de pago de electricidad | Admin |
-| `/comprobante-pago` | Comprobante de alquiler (PDF) | Admin |
-| `/comprobante-servicios` | Comprobante de servicios (PDF) | Admin |
+| `/comprobante-pago` | Comprobante de alquiler (PDF, opcionalmente enviado por email) | Admin |
+| `/comprobante-servicios` | Comprobante de servicios (PDF, opcionalmente enviado por email) | Admin |
 
 - **URLs antiguas:** `/index.html` y `/<ruta>.html` (por ejemplo `/dashboard.html`) redirigen a la ruta nueva conservando `?query` y `#hash`.
 - **Páginas eliminadas:** `/contadores-luz` y `/dashboard-luz` (con o sin `.html`) eran páginas huérfanas; redirigen a `/`.
 - Cualquier ruta desconocida redirige a `/`.
 - Las rutas Admin requieren sesión; sin token redirigen a `/login`.
+- **Comprobantes por email:** los dos formularios de comprobante tienen «Correo destinatario» y «Correo destinatario 2 (opcional)». El PDF siempre se descarga; si hay al menos un correo, ese mismo PDF se envía a `POST /api/comprobantes/enviar` con el token del admin (ver la spec `specs/01-envio-comprobantes-por-email.md` del backend). Si el envío falla, la descarga ya ocurrió y se muestra un aviso.
 
 ## Configuración de la API
 

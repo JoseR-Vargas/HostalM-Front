@@ -164,3 +164,131 @@ describe('ComprobantePago', () => {
     await waitFor(() => expect(container.querySelector('#btnGenerar').textContent).toBe('Generar y Descargar PDF'));
   });
 });
+
+describe('ComprobantePago recipient emails', () => {
+  const PDF_BLOB = new Blob(['%PDF-1.4'], { type: 'application/pdf' });
+  const SEND_URL = 'http://localhost:3000/api/comprobantes/enviar';
+  const sendCalls = (fetch) => fetch.mock.calls.filter(([url]) => url === SEND_URL);
+  const mockSend = (response) => vi.spyOn(globalThis, 'fetch').mockResolvedValue(response);
+  const ok = () => new Response(JSON.stringify({ success: true, data: { id: 'email-1' } }), { status: 201 });
+  const banner = (container) => container.querySelector('#receiptEmailStatus');
+
+  beforeEach(() => {
+    downloadPdf.mockResolvedValue(PDF_BLOB);
+  });
+
+  it('renders the two optional recipient inputs', () => {
+    const { container, getByLabelText } = renderPage();
+    expect(getByLabelText('Correo destinatario')).toBe(container.querySelector('#email1'));
+    expect(getByLabelText('Correo destinatario 2 (opcional)')).toBe(container.querySelector('#email2'));
+    expect(container.querySelector('#email1').type).toBe('email');
+  });
+
+  it('only downloads the PDF when both emails are empty', async () => {
+    const fetch = mockSend(ok());
+    const { container } = renderPage();
+    fill(container);
+
+    generate(container);
+    await waitFor(() => expect(downloadPdf).toHaveBeenCalledTimes(1));
+    await act(async () => {});
+    expect(sendCalls(fetch)).toHaveLength(0);
+    expect(banner(container)).toBeNull();
+  });
+
+  it('downloads the PDF and then emails that same PDF to the recipients', async () => {
+    const fetch = mockSend(ok());
+    const { container } = renderPage();
+    fill(container, { email1: 'ana@example.com', email2: 'luis@example.com' });
+
+    generate(container);
+    await waitFor(() => expect(banner(container)?.textContent).toBe(
+      'Comprobante enviado a ana@example.com, luis@example.com',
+    ));
+
+    expect(downloadPdf).toHaveBeenCalledWith(
+      container.querySelector('#pdfTemplate'),
+      'Comprobante_Jennifer_Martínez_Octubre.pdf',
+    );
+    const calls = sendCalls(fetch);
+    expect(calls).toHaveLength(1);
+    expect(downloadPdf.mock.invocationCallOrder[0]).toBeLessThan(fetch.mock.invocationCallOrder[0]);
+    const [, init] = calls[0];
+    expect(init.method).toBe('POST');
+    expect(init.headers.Authorization).toBe('Bearer abc');
+    expect(init.body.get('tipo')).toBe('pago');
+    expect(init.body.get('cliente')).toBe('Jennifer Martínez');
+    expect(init.body.get('periodo')).toBe('Octubre');
+    expect(init.body.getAll('destinatarios')).toEqual(['ana@example.com', 'luis@example.com']);
+    expect(init.body.get('file').name).toBe('Comprobante_Jennifer_Martínez_Octubre.pdf');
+    expect(await init.body.get('file').text()).toBe('%PDF-1.4');
+    expect(banner(container).dataset.tone).toBe('success');
+  });
+
+  it('sends a single address when both emails are the same', async () => {
+    const fetch = mockSend(ok());
+    const { container } = renderPage();
+    fill(container, { email1: 'ana@example.com', email2: ' ANA@example.com ' });
+
+    generate(container);
+    await waitFor(() => expect(banner(container)?.textContent).toBe('Comprobante enviado a ana@example.com'));
+    expect(sendCalls(fetch)[0][1].body.getAll('destinatarios')).toEqual(['ana@example.com']);
+  });
+
+  it('flags an invalid email and neither downloads nor sends', () => {
+    const fetch = mockSend(ok());
+    const { container } = renderPage();
+    fill(container, { email2: 'ana@' });
+
+    generate(container);
+    expect(erroredGroups(container)).toEqual(['group-email2']);
+    expect(container.querySelector('#group-email2').textContent).toContain('Ingresá un correo válido');
+    expect(downloadPdf).not.toHaveBeenCalled();
+    expect(sendCalls(fetch)).toHaveLength(0);
+  });
+
+  it('keeps the download and warns when the email cannot be sent', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const errorBody = JSON.stringify({ success: false, message: 'No se pudo enviar el correo' });
+    mockSend(new Response(errorBody, { status: 502 }));
+    const { container } = renderPage();
+    fill(container, { email1: 'ana@example.com' });
+
+    generate(container);
+    await waitFor(() => expect(banner(container)?.textContent).toBe(
+      'El PDF se descargó, pero no se pudo enviar el correo',
+    ));
+    expect(downloadPdf).toHaveBeenCalledTimes(1);
+    expect(banner(container).dataset.tone).toBe('error');
+    expect(container.querySelector('#btnGenerar').textContent).toBe('Generar y Descargar PDF');
+  });
+
+  it('shows the sending state while the email is being sent', async () => {
+    let respond;
+    vi.spyOn(globalThis, 'fetch').mockReturnValue(new Promise((resolve) => (respond = resolve)));
+    const { container } = renderPage();
+    fill(container, { email1: 'ana@example.com' });
+
+    generate(container);
+    const button = container.querySelector('#btnGenerar');
+    await waitFor(() => expect(button.textContent).toBe('Enviando correo...'));
+    expect(button.classList.contains('processing')).toBe(true);
+
+    await act(async () => respond(ok()));
+    await waitFor(() => expect(button.textContent).toBe('Generar y Descargar PDF'));
+  });
+
+  it('does not send when the PDF generation fails', async () => {
+    downloadPdf.mockRejectedValue(new Error('canvas failed'));
+    vi.spyOn(window, 'alert').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fetch = mockSend(ok());
+    const { container } = renderPage();
+    fill(container, { email1: 'ana@example.com' });
+
+    generate(container);
+    await waitFor(() => expect(window.alert).toHaveBeenCalled());
+    await act(async () => {});
+    expect(sendCalls(fetch)).toHaveLength(0);
+  });
+});

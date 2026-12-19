@@ -24,6 +24,7 @@ const RECEIPTS = [
     name: 'rent receipt (comprobante de pago)',
     path: '/comprobante-pago',
     idleLabel: 'Generar y Descargar PDF',
+    tipo: 'pago',
     amounts: { monto: '200.000,50' },
     invalidAmounts: { monto: '0' },
     amountGroups: ['monto'],
@@ -39,6 +40,7 @@ const RECEIPTS = [
     name: 'services receipt (comprobante de servicios)',
     path: '/comprobante-servicios',
     idleLabel: 'Generar Comprobante de Servicios',
+    tipo: 'servicios',
     amounts: { montoAgua: '5.000', montoLuz: '8.000,50' },
     invalidAmounts: { montoAgua: '0', montoLuz: 'abc' },
     amountGroups: ['montoAgua', 'montoLuz'],
@@ -213,6 +215,44 @@ for (const receipt of RECEIPTS) {
       }
       // The sheet is hidden again after capturing.
       await expect(page.locator('#pdfTemplate')).toBeHidden();
+    });
+
+    test('emails the same PDF it downloads when a recipient is filled', async ({ page, mock }) => {
+      mock.on('POST', '/api/comprobantes/enviar', {
+        status: 201,
+        json: { success: true, message: 'Comprobante enviado', data: { id: 'email-1' } },
+      });
+      await page.goto(receipt.path);
+      await fillReceipt(page, receipt);
+      await page.locator('#email1').fill('cliente@example.com');
+      await page.locator('#email2').fill('otro@example.com');
+
+      const [download] = await Promise.all([
+        page.waitForEvent('download', { timeout: 60_000 }),
+        page.locator('#btnGenerar').click(),
+      ]);
+      await expect(page.locator('#receiptEmailStatus')).toHaveText(
+        'Comprobante enviado a cliente@example.com, otro@example.com',
+      );
+
+      const [request] = mock.calls('POST', '/api/comprobantes/enviar');
+      expect(request.headers.authorization).toBe('Bearer fake-e2e-token');
+      const fields = Object.fromEntries(
+        request.multipart.filter((part) => part.filename === undefined).map((part) => [part.name, part.value]),
+      );
+      expect(fields).toMatchObject({ tipo: receipt.tipo, cliente: CLIENT, periodo: 'Marzo' });
+      expect(request.multipart.filter((part) => part.name === 'destinatarios').map((part) => part.value)).toEqual([
+        'cliente@example.com',
+        'otro@example.com',
+      ]);
+      const file = request.multipart.find((part) => part.name === 'file');
+      expect(file).toMatchObject({ filename: receipt.filename, contentType: 'application/pdf' });
+
+      // The emailed attachment is byte-for-byte the downloaded PDF (one capture, not two).
+      const pdf = readFileSync(await download.path());
+      expect(file.size).toBe(pdf.length);
+      expect(request.body.indexOf(pdf)).toBeGreaterThan(-1);
+      await expect(page.locator('#btnGenerar')).toHaveText(receipt.idleLabel);
     });
 
     test('an empty form flags every field and downloads nothing', async ({ page }) => {
