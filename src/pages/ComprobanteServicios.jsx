@@ -8,7 +8,6 @@ import {
   ReceiptIdentityFields,
 } from '../components/ReceiptFields';
 import ReceiptTemplate from '../components/ReceiptTemplate';
-import { ADMIN_NAV } from '../components/navLinks';
 import { Button, FormCard, FormRow, PageSection, SectionSubtitle } from '../components/ui';
 import {
   buildServicesReceipt,
@@ -66,7 +65,7 @@ export default function ComprobanteServicios() {
 
   return (
     <>
-      <AdminHeader links={ADMIN_NAV['comprobante-servicios']} />
+      <AdminHeader />
 
       <PageSection title="Comprobante de Servicios" subtitle="Completá los datos y descargá el PDF del comprobante">
         <FormCard>

@@ -5,7 +5,6 @@ import Footer from '../components/Footer';
 import { Metric } from '../components/MetricCard';
 import Modal, { ModalTitle } from '../components/Modal';
 import MonthPager from '../components/MonthPager';
-import { ADMIN_NAV } from '../components/navLinks';
 import { cls, PageSection, SectionSubtitle, Spinner } from '../components/ui';
 import { useAuth } from '../auth/useAuth';
 import {
@@ -134,7 +133,7 @@ export default function DashboardCalculator() {
 
   return (
     <>
-      <AdminHeader links={ADMIN_NAV['dashboard-calculator']} />
+      <AdminHeader />
 
       <PageSection title="Calculadora de Medidor" subtitle="Gestión de cálculos de consumo eléctrico">
         <div

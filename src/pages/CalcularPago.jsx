@@ -4,7 +4,6 @@ import { DataTable, Td, Tr } from '../components/DataTable';
 import Footer from '../components/Footer';
 import { MetricCard } from '../components/MetricCard';
 import MonthPager from '../components/MonthPager';
-import { ADMIN_NAV } from '../components/navLinks';
 import { Button, Field, FormCard, FormRow, PageSection, SectionSubtitle, Spinner } from '../components/ui';
 import { useAuth } from '../auth/useAuth';
 import { formatMoney, formatMontoInputWithCaret, parseMontoFactura, parsePositive } from '../lib/money';
@@ -125,7 +124,7 @@ export default function CalcularPago() {
 
   return (
     <>
-      <AdminHeader links={ADMIN_NAV['calcular-pago']} />
+      <AdminHeader />
 
       <PageSection title="Calculadora de Pago de Electricidad" subtitle="Calculá cuánto debe abonar cada residente según la factura del mes">
         <FormCard>

@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
 import { cls } from './ui';
 
 const HEADER =
@@ -16,8 +16,9 @@ const NAV_LINK =
  * Fixed site header. `links` = [{ to, label }]; `children` (e.g. the logout button) go after the links.
  * - `centered`: logo centered instead of next to the menu (admin pages)
  * - `logoOnly`: centered logo that links home and no menu (meter calculator page)
+ * - `markCurrent`: the link of the current page gets `aria-current="page"` and the active color (admin pages)
  */
-export default function Header({ links = [], centered = false, logoOnly = false, children }) {
+export default function Header({ links = [], centered = false, logoOnly = false, markCurrent = false, children }) {
   const logoClass = cls(LOGO, (centered || logoOnly) && 'mx-auto text-center');
   const navClass = cls(NAV, centered || logoOnly ? 'nav-centered justify-center' : 'justify-between');
 
@@ -39,11 +40,22 @@ export default function Header({ links = [], centered = false, logoOnly = false,
         <div className={navClass}>
           <h1 className={logoClass}>Hostal Mayelewoo</h1>
           <nav className={NAV_MENU}>
-            {links.map(({ to, label }) => (
-              <Link key={to} to={to} className={NAV_LINK}>
-                {label}
-              </Link>
-            ))}
+            {links.map(({ to, label }) =>
+              markCurrent ? (
+                <NavLink
+                  key={to}
+                  to={to}
+                  end
+                  className={({ isActive }) => cls(NAV_LINK, isActive && 'text-primary after:w-full')}
+                >
+                  {label}
+                </NavLink>
+              ) : (
+                <Link key={to} to={to} className={NAV_LINK}>
+                  {label}
+                </Link>
+              ),
+            )}
             {children}
           </nav>
         </div>

@@ -4,7 +4,6 @@ import { DataTable, EmptyState, Td, Tr } from '../components/DataTable';
 import Footer from '../components/Footer';
 import Modal, { ModalTitle } from '../components/Modal';
 import MonthPager from '../components/MonthPager';
-import { ADMIN_NAV } from '../components/navLinks';
 import { cls, PageSection, SectionSubtitle, TABLE_LINK } from '../components/ui';
 import { getApiBase } from '../lib/apiConfig';
 import { useMonthPager } from '../lib/useMonthPager';
@@ -145,7 +144,7 @@ export default function Dashboard() {
 
   return (
     <>
-      <AdminHeader links={ADMIN_NAV.dashboard} />
+      <AdminHeader />
 
       <PageSection title="Dashboard Administrativo" subtitle="Gestión de datos de usuarios">
         <MonthPager label={monthLabel} onChange={changeMonth} />
