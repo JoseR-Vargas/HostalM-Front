@@ -6,15 +6,15 @@ import AdminHeader from './AdminHeader';
 import Footer from './Footer';
 import Modal, { ModalTitle } from './Modal';
 import PublicHeader from './PublicHeader';
-import { ADMIN_NAV, HOME_LINKS } from './navLinks';
+import { ADMIN_LINKS, HOME_LINKS } from './navLinks';
 
 // The bell polls the same endpoints these tests mock; it has its own tests (NotificationBell.test.jsx).
 vi.mock('./NotificationBell', () => ({ default: () => null }));
 
-const wrap = (ui) =>
+const wrap = (ui, path = '/dashboard') =>
   render(
     <AuthProvider>
-      <MemoryRouter initialEntries={['/dashboard']}>
+      <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route path="/login" element={<p>login page</p>} />
           <Route path="*" element={ui} />
@@ -48,28 +48,33 @@ describe('PublicHeader', () => {
 });
 
 describe('AdminHeader', () => {
-  it('renders the per-page nav links and a logout button', () => {
-    const { container } = wrap(<AdminHeader links={ADMIN_NAV['comprobante-pago']} />);
+  it('shows every admin section, in the same order, on every admin page', () => {
+    const { container } = wrap(<AdminHeader />);
     const links = [...container.querySelectorAll('nav.nav-menu a.nav-link')];
-    expect(links.map((a) => a.textContent)).toEqual(['Vouchers', 'Medidor']);
-    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/dashboard', '/dashboard-calculator']);
+    expect(links.map((a) => a.textContent)).toEqual(['Comprobantes', 'Servicios', 'Medidor', 'Alquiler', 'Calcular Pago']);
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([
+      '/dashboard',
+      '/comprobante-servicios',
+      '/dashboard-calculator',
+      '/comprobante-pago',
+      '/calcular-pago',
+    ]);
+    expect(ADMIN_LINKS.map((l) => l.to)).toEqual(links.map((a) => a.getAttribute('href')));
     expect(container.querySelector('.nav.nav-centered')).not.toBeNull();
     expect(screen.getByRole('button', { name: 'Cerrar Sesión' }).classList.contains('logout-btn')).toBe(true);
   });
 
+  it('marks the link of the current page', () => {
+    const { container } = wrap(<AdminHeader />, '/comprobante-pago');
+    const current = [...container.querySelectorAll('nav.nav-menu a.nav-link[aria-current="page"]')];
+    expect(current.map((a) => a.textContent)).toEqual(['Alquiler']);
+  });
+
   it('logout clears the token and goes to /login', () => {
-    wrap(<AdminHeader links={[]} />);
+    wrap(<AdminHeader />);
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar Sesión' }));
     expect(sessionStorage.getItem('mayelewoo_admin_token')).toBeNull();
     expect(screen.getByText('login page')).toBeTruthy();
-  });
-
-  it('has the nav link sets for each admin page', () => {
-    const labels = (page) => ADMIN_NAV[page].map((l) => l.label);
-    expect(labels('dashboard')).toEqual(['Alquiler', 'Servicios', 'Calcular Pago', 'Medidores']);
-    expect(labels('dashboard-calculator')).toEqual(['Vouchers', 'Comprobante', 'Servicios', 'Calcular Pago']);
-    expect(labels('calcular-pago')).toEqual(['Vouchers', 'Medidor', 'Comprobante']);
-    expect(labels('comprobante-servicios')).toEqual(['Vouchers', 'Medidor', 'Alquiler']);
   });
 });
 

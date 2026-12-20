@@ -60,10 +60,7 @@ describe('ComprobantePago', () => {
     expect([...container.querySelectorAll('#periodo option')]).toHaveLength(13);
     expect(container.querySelector('#fechaRecibo').value).toBe(getDefaultReceiptDate());
     expect(container.querySelector('#btnGenerar').textContent).toBe('Enviar y Descargar PDF');
-    expect([...container.querySelectorAll('nav.nav-menu a')].map((a) => a.textContent)).toEqual([
-      'Vouchers',
-      'Medidor',
-    ]);
+    expect([...container.querySelectorAll('nav.nav-menu a')].map((a) => a.textContent)).toEqual(['Comprobantes', 'Servicios', 'Medidor', 'Alquiler', 'Calcular Pago']);
     expect(container.querySelector('footer')).toBeTruthy();
   });
 

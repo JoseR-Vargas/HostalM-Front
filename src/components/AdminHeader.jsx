@@ -2,12 +2,13 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth';
 import Header from './Header';
 import NotificationBell from './NotificationBell';
+import { ADMIN_LINKS } from './navLinks';
 
 /**
- * Admin header. Each page passes its own `links` (see `ADMIN_NAV`).
+ * Admin header with every admin section (`ADMIN_LINKS`), identical on every admin page.
  * The logout button clears the session and goes back to the login page.
  */
-export default function AdminHeader({ links }) {
+export default function AdminHeader() {
   const { logout } = useAuth();
   const navigate = useNavigate();
 
@@ -17,7 +18,7 @@ export default function AdminHeader({ links }) {
   };
 
   return (
-    <Header centered links={links}>
+    <Header centered markCurrent links={ADMIN_LINKS}>
       <NotificationBell />
       <button
         type="button"
