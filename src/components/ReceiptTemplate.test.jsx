@@ -46,6 +46,12 @@ describe('ReceiptTemplate', () => {
     }
   });
 
+  it('draws the divider line in black', () => {
+    const { container } = renderReceipt();
+
+    expect(container.querySelector('hr').style.borderTop).toBe('1.5px solid rgb(0, 0, 0)');
+  });
+
   it('keeps the green "PAGADO" stamp', () => {
     const { getByText } = renderReceipt();
 
