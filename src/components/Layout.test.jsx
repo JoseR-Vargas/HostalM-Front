@@ -51,13 +51,14 @@ describe('AdminHeader', () => {
   it('shows every admin section, in the same order, on every admin page', () => {
     const { container } = wrap(<AdminHeader />);
     const links = [...container.querySelectorAll('nav.nav-menu a.nav-link')];
-    expect(links.map((a) => a.textContent)).toEqual(['Comprobantes', 'Servicios', 'Medidor', 'Alquiler', 'Calcular Pago']);
+    expect(links.map((a) => a.textContent)).toEqual(['Comprobantes', 'Servicios', 'Medidor', 'Alquiler', 'Calcular Pago', 'Sedes']);
     expect(links.map((a) => a.getAttribute('href'))).toEqual([
       '/dashboard',
       '/comprobante-servicios',
       '/dashboard-calculator',
       '/comprobante-pago',
       '/calcular-pago',
+      '/sedes',
     ]);
     expect(ADMIN_LINKS.map((l) => l.to)).toEqual(links.map((a) => a.getAttribute('href')));
     expect(container.querySelector('.nav.nav-centered')).not.toBeNull();

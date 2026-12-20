@@ -61,7 +61,7 @@ describe('ComprobanteServicios', () => {
     expect(container.querySelector('label[for="montoAgua"]').textContent).toBe('Monto Agua ($)');
     expect(container.querySelector('label[for="montoLuz"]').textContent).toBe('Monto Luz ($)');
     expect(container.querySelector('#btnGenerar').textContent).toBe('Generar Comprobante de Servicios');
-    expect([...container.querySelectorAll('nav.nav-menu a')].map((a) => a.textContent)).toEqual(['Comprobantes', 'Servicios', 'Medidor', 'Alquiler', 'Calcular Pago']);
+    expect([...container.querySelectorAll('nav.nav-menu a')].map((a) => a.textContent)).toEqual(['Comprobantes', 'Servicios', 'Medidor', 'Alquiler', 'Calcular Pago', 'Sedes']);
   });
 
   it('renders the PAGADO stamp inside the hidden A4 template', () => {

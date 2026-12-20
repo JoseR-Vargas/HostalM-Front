@@ -19,4 +19,5 @@ export const ADMIN_LINKS = [
   { to: '/dashboard-calculator', label: 'Medidor' },
   { to: '/comprobante-pago', label: 'Alquiler' },
   { to: '/calcular-pago', label: 'Calcular Pago' },
+  { to: '/sedes', label: 'Sedes' },
 ];

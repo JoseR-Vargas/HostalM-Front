@@ -69,7 +69,7 @@ describe('DashboardCalculator', () => {
     const { container, getByText } = renderPage();
 
     const links = [...container.querySelectorAll('nav.nav-menu a.nav-link')].map((a) => a.textContent);
-    expect(links).toEqual(['Comprobantes', 'Servicios', 'Medidor', 'Alquiler', 'Calcular Pago']);
+    expect(links).toEqual(['Comprobantes', 'Servicios', 'Medidor', 'Alquiler', 'Calcular Pago', 'Sedes']);
     expect(getByText('Calculadora de Medidor')).toBeTruthy();
     expect(getByText('Gestión de cálculos de consumo eléctrico')).toBeTruthy();
     expect(getByText('Registro de cálculos')).toBeTruthy();
