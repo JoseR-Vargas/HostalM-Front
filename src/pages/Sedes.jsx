@@ -16,12 +16,25 @@ import {
   validateUnidad,
   visibleSedes,
 } from '../lib/sedes';
+import {
+  createInquilino,
+  fechaInput,
+  inquilinoLabel,
+  liberarInquilino,
+  updateInquilino,
+  validateInquilino,
+  validateLiberar,
+} from '../lib/inquilinos';
+import { getDefaultReceiptDate as today } from '../lib/receipts';
 
 const MODAL_TITLES = {
   'sede:create': 'Nueva sede',
   'sede:edit': 'Editar sede',
   'unidad:create': 'Nueva unidad',
   'unidad:edit': 'Editar unidad',
+  'inquilino:create': 'Cargar inquilino',
+  'inquilino:edit': 'Editar inquilino',
+  'liberar:create': 'Liberar unidad',
 };
 
 const CARD = 'w-full rounded-xl border border-border bg-card p-6 shadow-card';
@@ -29,13 +42,36 @@ const BADGE = 'rounded-full px-2 py-0.5 text-xs font-semibold';
 const BADGE_PRINCIPAL = `${BADGE} bg-primary text-white`;
 const BADGE_INACTIVA = `${BADGE} bg-[#fed7d7] text-[#c53030]`;
 
-const emptyForm = (kind) => (kind === 'sede' ? { nombre: '', direccion: '' } : { tipo: '', identificador: '' });
+const EMPTY_FORMS = {
+  sede: () => ({ nombre: '', direccion: '' }),
+  unidad: () => ({ tipo: '', identificador: '' }),
+  inquilino: () => ({ nombre: '', apellido: '', dni: '', email: '', email2: '', fechaEntrada: today() }),
+  liberar: () => ({ fechaSalida: today() }),
+};
+const emptyForm = (kind) => EMPTY_FORMS[kind]();
+
+const trimmed = (values, fields) => Object.fromEntries(fields.map((field) => [field, String(values[field] ?? '').trim()]));
 
 /** Payload of the open form: trimmed text fields. */
-const formPayload = (kind, values) =>
-  kind === 'sede'
-    ? { nombre: values.nombre.trim(), direccion: values.direccion.trim() }
-    : { tipo: values.tipo, identificador: values.identificador.trim() };
+const FORM_PAYLOADS = {
+  sede: (values) => trimmed(values, ['nombre', 'direccion']),
+  unidad: (values) => ({ tipo: values.tipo, identificador: values.identificador.trim() }),
+  inquilino: (values) => ({
+    ...trimmed(values, ['nombre', 'apellido', 'dni', 'email', 'email2']),
+    fechaEntrada: values.fechaEntrada,
+  }),
+  liberar: (values) => ({ fechaSalida: values.fechaSalida }),
+};
+
+/** Values of the tenant form for an existing stay. */
+const inquilinoForm = (inquilino) => ({
+  nombre: inquilino.nombre,
+  apellido: inquilino.apellido,
+  dni: inquilino.dni,
+  email: inquilino.email,
+  email2: inquilino.email2 ?? '',
+  fechaEntrada: fechaInput(inquilino.fechaEntrada),
+});
 
 function ToggleButton({ activa, label, onClick }) {
   const action = activa ? 'Desactivar' : 'Reactivar';
@@ -54,7 +90,7 @@ export default function Sedes() {
   const [actionError, setActionError] = useState('');
   const [showInactive, setShowInactive] = useState(false);
 
-  // modal: { kind: 'sede' | 'unidad', mode: 'create' | 'edit', sedeId?, id? }
+  // modal: { kind: 'sede' | 'unidad' | 'inquilino' | 'liberar', mode: 'create' | 'edit', sedeId?, id?, inquilino? }
   const [modal, setModal] = useState(null);
   const [values, setValues] = useState(emptyForm('sede'));
   const [errors, setErrors] = useState({});
@@ -89,11 +125,17 @@ export default function Sedes() {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
-    const fieldErrors = modal.kind === 'sede' ? validateSede(values) : validateUnidad(values);
+    const validators = {
+      sede: validateSede,
+      unidad: validateUnidad,
+      inquilino: validateInquilino,
+      liberar: (form) => validateLiberar(form, modal.inquilino),
+    };
+    const fieldErrors = validators[modal.kind](values);
     setErrors(fieldErrors);
     if (Object.keys(fieldErrors).length) return;
 
-    const payload = formPayload(modal.kind, values);
+    const payload = FORM_PAYLOADS[modal.kind](values);
     setSaving(true);
     setServerError('');
     try {
@@ -101,6 +143,9 @@ export default function Sedes() {
       if (modal.kind === 'sede' && modal.mode === 'edit') await updateSede(token, modal.id, payload);
       if (modal.kind === 'unidad' && modal.mode === 'create') await createUnidad(token, modal.sedeId, payload);
       if (modal.kind === 'unidad' && modal.mode === 'edit') await updateUnidad(token, modal.id, payload);
+      if (modal.kind === 'inquilino' && modal.mode === 'create') await createInquilino(token, modal.id, payload);
+      if (modal.kind === 'inquilino' && modal.mode === 'edit') await updateInquilino(token, modal.id, payload);
+      if (modal.kind === 'liberar') await liberarInquilino(token, modal.id, payload);
       setModal(null);
       await load();
     } catch (error) {
@@ -203,13 +248,54 @@ export default function Sedes() {
                 <ul className="mt-4 divide-y divide-border">
                   {sede.unidades.map((unidad) => {
                     const label = unidadLabel(unidad);
+                    const { inquilino } = unidad;
                     return (
                       <li key={unidad._id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                        <span className="flex items-center gap-2 text-foreground">
-                          {label}
-                          {!unidad.activa && <span className={BADGE_INACTIVA}>Inactiva</span>}
+                        <span className="flex flex-col">
+                          <span className="flex items-center gap-2 text-foreground">
+                            {label}
+                            {!unidad.activa && <span className={BADGE_INACTIVA}>Inactiva</span>}
+                          </span>
+                          <span className="text-sm text-muted">
+                            {inquilino ? `${inquilinoLabel(inquilino)} · DNI ${inquilino.dni}` : 'Disponible'}
+                          </span>
                         </span>
-                        <span className="flex gap-2">
+                        <span className="flex flex-wrap gap-2">
+                          {inquilino && (
+                            <>
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                aria-label={`Editar inquilino de ${label}`}
+                                onClick={() =>
+                                  openModal({ kind: 'inquilino', mode: 'edit', id: inquilino._id }, inquilinoForm(inquilino))
+                                }
+                              >
+                                Editar inquilino
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                aria-label={`Liberar ${label}`}
+                                onClick={() => openModal({ kind: 'liberar', mode: 'create', id: inquilino._id, inquilino })}
+                              >
+                                Liberar
+                              </Button>
+                            </>
+                          )}
+                          {!inquilino && sede.activa && unidad.activa && (
+                            <Button
+                              type="button"
+                              variant="primary"
+                              size="sm"
+                              aria-label={`Cargar inquilino en ${label}`}
+                              onClick={() => openModal({ kind: 'inquilino', mode: 'create', id: unidad._id })}
+                            >
+                              Cargar inquilino
+                            </Button>
+                          )}
                           <Button
                             type="button"
                             variant="secondary"
@@ -252,13 +338,52 @@ export default function Sedes() {
               Cancelar
             </Button>
             <Button type="submit" form="sedesForm" variant="primary" size="sm" processing={saving}>
-              Guardar
+              {modal?.kind === 'liberar' ? 'Liberar' : 'Guardar'}
             </Button>
           </>
         }
       >
         <form id="sedesForm" noValidate onSubmit={handleSubmit}>
-          {modal?.kind === 'unidad' ? (
+          {modal?.kind === 'inquilino' && (
+            <>
+              {[
+                ['nombre', 'inquilinoNombre', 'Nombre', 'text'],
+                ['apellido', 'inquilinoApellido', 'Apellido', 'text'],
+                ['dni', 'inquilinoDni', 'DNI', 'text'],
+                ['email', 'inquilinoEmail', 'Correo', 'email'],
+                ['email2', 'inquilinoEmail2', 'Segundo correo (opcional)', 'email'],
+                ['fechaEntrada', 'inquilinoFechaEntrada', 'Fecha de entrada', 'date'],
+              ].map(([name, id, label, inputType]) => (
+                <Field
+                  key={id}
+                  id={id}
+                  label={label}
+                  type={inputType}
+                  value={values[name] ?? ''}
+                  onChange={handleChange(name)}
+                  error={Boolean(errors[name])}
+                  errorMessage={errors[name]}
+                />
+              ))}
+            </>
+          )}
+          {modal?.kind === 'liberar' && (
+            <>
+              <p className="mb-4 text-foreground">
+                {inquilinoLabel(modal.inquilino)} deja la unidad. La estadía queda guardada con esta fecha de salida.
+              </p>
+              <Field
+                id="fechaSalida"
+                label="Fecha de salida"
+                type="date"
+                value={values.fechaSalida ?? ''}
+                onChange={handleChange('fechaSalida')}
+                error={Boolean(errors.fechaSalida)}
+                errorMessage={errors.fechaSalida}
+              />
+            </>
+          )}
+          {modal?.kind === 'unidad' && (
             <>
               <Field
                 id="unidadTipo"
@@ -285,7 +410,8 @@ export default function Sedes() {
                 errorMessage={errors.identificador}
               />
             </>
-          ) : (
+          )}
+          {(!modal || modal.kind === 'sede') && (
             <>
               <Field
                 id="sedeNombre"

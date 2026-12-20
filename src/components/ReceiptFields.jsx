@@ -1,9 +1,12 @@
 import { RECEIPT_MONTHS } from '../lib/receipts';
 import { formatMontoInputWithCaret } from '../lib/money';
 import { useCaretRestore } from '../lib/useCaretRestore';
+import ComboboxField from './ComboboxField';
 import DatePickerField from './DatePickerField';
 import SelectField from './SelectField';
 import { Banner, Field, FormRow } from './ui';
+
+const NO_OPTIONS = { clientes: [], propiedades: [], error: '' };
 
 /**
  * Money input that adds thousands dots while typing and keeps the caret in place.
@@ -39,38 +42,49 @@ export function ReceiptAmountField({ name, label, placeholder, errorMessage, has
 /**
  * Client, property, period and receipt date, shared by both receipt forms.
  * `errors` is the list of invalid field names; `onChange(name, value)` receives the edits.
+ * «Cliente» and «Propiedad» are comboboxes over `options` (see `useReceiptOptions`): typing stays free text, and
+ * choosing a suggestion applies its `fill` (client, property and both emails, or only the property of a free unit)
+ * through `onChange`. `options.error` is shown as a notice; the form keeps working by hand.
  * The period is a Preline Advanced Select (month name) and the date a Preline Advanced Datepicker (`YYYY-MM-DD`);
  * both fall back to the native controls if their plugin cannot be loaded.
  */
-export function ReceiptIdentityFields({ values, errors, onChange }) {
+export function ReceiptIdentityFields({ values, errors, onChange, options = NO_OPTIONS }) {
   const handleChange = (event) => onChange(event.target.name, event.target.value);
+  const applyFill = ({ fill }) => {
+    for (const [name, value] of Object.entries(fill)) onChange(name, value);
+  };
 
-  const field = (name, label, errorMessage, props) => (
-    <Field
+  const combobox = (name, label, errorMessage, placeholder, comboboxOptions) => (
+    <ComboboxField
       groupId={`group-${name}`}
       id={name}
       label={label}
+      placeholder={placeholder}
       value={values[name]}
       onChange={handleChange}
+      options={comboboxOptions}
+      onSelect={applyFill}
       error={errors.includes(name)}
       errorMessage={errorMessage}
-      {...props}
     />
   );
 
   return (
     <>
+      {options.error && (
+        <Banner id="receiptOptionsError" tone="error" role="status" className="mb-8 p-4">
+          {options.error}
+        </Banner>
+      )}
       <FormRow>
-        {field('cliente', 'Cliente', 'Ingresá el nombre del cliente', {
-          type: 'text',
-          placeholder: 'Ej: Jennifer Martínez',
-          autoComplete: 'off',
-        })}
-        {field('propiedad', 'Propiedad', 'Ingresá la dirección o propiedad', {
-          type: 'text',
-          placeholder: 'Ej: Humberto Primo 3070 Habitación 4',
-          autoComplete: 'off',
-        })}
+        {combobox('cliente', 'Cliente', 'Ingresá el nombre del cliente', 'Ej: Jennifer Martínez', options.clientes)}
+        {combobox(
+          'propiedad',
+          'Propiedad',
+          'Ingresá la dirección o propiedad',
+          'Ej: Humberto Primo 3070 Habitación 4',
+          options.propiedades,
+        )}
       </FormRow>
 
       <FormRow>

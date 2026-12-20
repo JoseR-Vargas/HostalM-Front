@@ -17,8 +17,22 @@ function fakeApi({ conflict } = {}) {
     unidades: [
       { _id: 'u1', sede: 's1', tipo: 'habitacion', identificador: '3', activa: true },
       { _id: 'u2', sede: 's1', tipo: 'apartamento', identificador: '2A', activa: false },
+      { _id: 'u3', sede: 's1', tipo: 'habitacion', identificador: '5', activa: true },
+    ],
+    inquilinos: [
+      {
+        _id: 'i1',
+        unidad: 'u3',
+        nombre: 'Jennifer',
+        apellido: 'Martínez',
+        dni: '12.345.678',
+        email: 'jennifer@example.com',
+        fechaEntrada: '2025-03-01T00:00:00.000Z',
+        fechaSalida: null,
+      },
     ],
   };
+  const vigente = (unidadId) => db.inquilinos.find((i) => i.unidad === unidadId && !i.fechaSalida) ?? null;
   const requests = [];
   const reply = (body, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }));
   const ok = (data, status = 200) => reply({ success: true, data }, status);
@@ -30,7 +44,12 @@ function fakeApi({ conflict } = {}) {
 
     if (conflict && init.method !== 'GET') return reply({ success: false, message: conflict }, 409);
     if (init.method === 'GET' && path === '/api/sedes') {
-      return ok(db.sedes.map((s) => ({ ...s, unidades: db.unidades.filter((u) => u.sede === s._id) })));
+      return ok(
+        db.sedes.map((s) => ({
+          ...s,
+          unidades: db.unidades.filter((u) => u.sede === s._id).map((u) => ({ ...u, inquilino: vigente(u._id) })),
+        })),
+      );
     }
     if (init.method === 'POST' && path === '/api/sedes') {
       const sede = { _id: `s${db.sedes.length + 1}`, principal: false, activa: true, ...body };
@@ -43,7 +62,20 @@ function fakeApi({ conflict } = {}) {
       db.unidades.push(unidad);
       return ok(unidad, 201);
     }
-    match = path.match(/^\/api\/(sedes|unidades)\/(\w+)$/);
+    match = path.match(/^\/api\/unidades\/(\w+)\/inquilino$/);
+    if (init.method === 'POST' && match) {
+      const inquilino = { _id: `i${db.inquilinos.length + 1}`, unidad: match[1], fechaSalida: null, ...body };
+      inquilino.fechaEntrada = `${body.fechaEntrada}T00:00:00.000Z`;
+      db.inquilinos.push(inquilino);
+      return ok(inquilino, 201);
+    }
+    match = path.match(/^\/api\/inquilinos\/(\w+)\/liberar$/);
+    if (init.method === 'POST' && match) {
+      const inquilino = db.inquilinos.find((i) => i._id === match[1]);
+      inquilino.fechaSalida = `${body.fechaSalida}T00:00:00.000Z`;
+      return ok(inquilino);
+    }
+    match = path.match(/^\/api\/(sedes|unidades|inquilinos)\/(\w+)$/);
     if (init.method === 'PATCH' && match) {
       const item = db[match[1]].find((x) => x._id === match[2]);
       Object.assign(item, body);
@@ -68,6 +100,8 @@ const cardOf = (container, nombre) => cards(container).find((card) => within(car
 const writes = (requests) => requests.filter((r) => r.method !== 'GET');
 const type = (container, id, value) => fireEvent.change(container.querySelector(`#${id}`), { target: { value } });
 const dialog = (container) => container.querySelector('#sedesModal');
+const unidadRow = (container, label) => within(cards(container)[0]).getByText(label).closest('li');
+const TODAY = new Date().toLocaleDateString('en-CA');
 
 beforeEach(() => sessionStorage.setItem('mayelewoo_admin_token', 'abc'));
 afterEach(() => {
@@ -100,6 +134,8 @@ describe('Sedes', () => {
     expect(within(card).getByText('Principal')).toBeTruthy();
     expect(within(card).getByText('Habitación 3')).toBeTruthy();
     expect(within(card).queryByText('Apartamento 2A')).toBeNull();
+    expect(within(unidadRow(container, 'Habitación 3')).getByText('Disponible')).toBeTruthy();
+    expect(within(unidadRow(container, 'Habitación 5')).getByText('Jennifer Martínez · DNI 12.345.678')).toBeTruthy();
     expect(requests[0]).toMatchObject({ method: 'GET', path: '/api/sedes', auth: 'Bearer abc' });
     expect(getByText('Mostrar inactivas')).toBeTruthy();
     expect(container.querySelector('#mostrarInactivas').checked).toBe(false);
@@ -265,5 +301,149 @@ describe('Sedes', () => {
     const { findByText } = renderPage();
 
     expect(await findByText('Tu sesión expiró. Iniciá sesión nuevamente.')).toBeTruthy();
+  });
+  describe('tenants', () => {
+    it('offers «Cargar inquilino» only in free active units of active sedes, and edit/release in occupied ones', async () => {
+      fakeApi();
+      const { container } = renderPage();
+      await waitFor(() => expect(cards(container)).toHaveLength(1));
+      fireEvent.click(container.querySelector('#mostrarInactivas'));
+
+      const libre = unidadRow(container, 'Habitación 3');
+      expect(within(libre).getByRole('button', { name: 'Cargar inquilino en Habitación 3' })).toBeTruthy();
+      const ocupada = unidadRow(container, 'Habitación 5');
+      expect(within(ocupada).queryByRole('button', { name: /Cargar inquilino/ })).toBeNull();
+      expect(within(ocupada).getByRole('button', { name: 'Editar inquilino de Habitación 5' })).toBeTruthy();
+      expect(within(ocupada).getByRole('button', { name: 'Liberar Habitación 5' })).toBeTruthy();
+      const inactiva = unidadRow(container, 'Apartamento 2A');
+      expect(within(inactiva).queryByRole('button', { name: /Cargar inquilino/ })).toBeNull();
+    });
+
+    it('creates a tenant after validating the form, with today as default move-in date', async () => {
+      const { requests } = fakeApi();
+      const { container, getByRole, getByText } = renderPage();
+      await waitFor(() => expect(cards(container)).toHaveLength(1));
+
+      fireEvent.click(getByRole('button', { name: 'Cargar inquilino en Habitación 3' }));
+      expect(getByText('Cargar inquilino', { selector: '#sedesModalTitle' })).toBeTruthy();
+      expect(container.querySelector('#inquilinoFechaEntrada').value).toBe(TODAY);
+      fireEvent.click(getByRole('button', { name: 'Guardar' }));
+      expect(getByText('Ingresá el nombre')).toBeTruthy();
+      expect(getByText('Ingresá el DNI')).toBeTruthy();
+      expect(writes(requests)).toEqual([]);
+
+      type(container, 'inquilinoNombre', ' Ana ');
+      type(container, 'inquilinoApellido', 'Paz');
+      type(container, 'inquilinoDni', '30.111.222');
+      type(container, 'inquilinoEmail', 'ana@example.com');
+      type(container, 'inquilinoEmail2', 'ANA@example.com');
+      fireEvent.click(getByRole('button', { name: 'Guardar' }));
+      expect(getByText('El segundo correo debe ser distinto del primero')).toBeTruthy();
+      expect(writes(requests)).toEqual([]);
+
+      type(container, 'inquilinoEmail2', '');
+      type(container, 'inquilinoFechaEntrada', '2024-11-05');
+      fireEvent.click(getByRole('button', { name: 'Guardar' }));
+
+      await waitFor(() => expect(within(unidadRow(container, 'Habitación 3')).getByText('Ana Paz · DNI 30.111.222')).toBeTruthy());
+      expect(writes(requests)).toEqual([
+        {
+          method: 'POST',
+          path: '/api/unidades/u1/inquilino',
+          body: {
+            nombre: 'Ana',
+            apellido: 'Paz',
+            dni: '30.111.222',
+            email: 'ana@example.com',
+            email2: '',
+            fechaEntrada: '2024-11-05',
+          },
+          auth: 'Bearer abc',
+        },
+      ]);
+      expect(dialog(container).className).not.toContain('show');
+    });
+
+    it('shows the backend message when the DNI is already in use', async () => {
+      fakeApi({ conflict: 'Ya hay un inquilino vigente con ese DNI' });
+      const { container, getByRole, findByText } = renderPage();
+      await waitFor(() => expect(cards(container)).toHaveLength(1));
+
+      fireEvent.click(getByRole('button', { name: 'Cargar inquilino en Habitación 3' }));
+      type(container, 'inquilinoNombre', 'Ana');
+      type(container, 'inquilinoApellido', 'Paz');
+      type(container, 'inquilinoDni', '12345678');
+      type(container, 'inquilinoEmail', 'ana@example.com');
+      fireEvent.click(getByRole('button', { name: 'Guardar' }));
+
+      expect(await findByText('Ya hay un inquilino vigente con ese DNI')).toBeTruthy();
+      expect(dialog(container).className).toContain('show');
+    });
+
+    it('edits a tenant with the current data prefilled', async () => {
+      const { requests } = fakeApi();
+      const { container, getByRole, getByText } = renderPage();
+      await waitFor(() => expect(cards(container)).toHaveLength(1));
+
+      fireEvent.click(getByRole('button', { name: 'Editar inquilino de Habitación 5' }));
+      expect(getByText('Editar inquilino', { selector: '#sedesModalTitle' })).toBeTruthy();
+      expect(container.querySelector('#inquilinoNombre').value).toBe('Jennifer');
+      expect(container.querySelector('#inquilinoDni').value).toBe('12.345.678');
+      expect(container.querySelector('#inquilinoEmail2').value).toBe('');
+      expect(container.querySelector('#inquilinoFechaEntrada').value).toBe('2025-03-01');
+      type(container, 'inquilinoApellido', 'Martínez Paz');
+      fireEvent.click(getByRole('button', { name: 'Guardar' }));
+
+      await waitFor(() =>
+        expect(within(unidadRow(container, 'Habitación 5')).getByText('Jennifer Martínez Paz · DNI 12.345.678')).toBeTruthy(),
+      );
+      expect(writes(requests)).toEqual([
+        {
+          method: 'PATCH',
+          path: '/api/inquilinos/i1',
+          body: {
+            nombre: 'Jennifer',
+            apellido: 'Martínez Paz',
+            dni: '12.345.678',
+            email: 'jennifer@example.com',
+            email2: '',
+            fechaEntrada: '2025-03-01',
+          },
+          auth: 'Bearer abc',
+        },
+      ]);
+    });
+
+    it('releases a unit on the chosen move-out date, today by default', async () => {
+      const { requests } = fakeApi();
+      const { container, getByRole, getByText } = renderPage();
+      await waitFor(() => expect(cards(container)).toHaveLength(1));
+
+      fireEvent.click(getByRole('button', { name: 'Liberar Habitación 5' }));
+      expect(getByText('Liberar unidad', { selector: '#sedesModalTitle' })).toBeTruthy();
+      expect(container.querySelector('#fechaSalida').value).toBe(TODAY);
+      type(container, 'fechaSalida', '2025-02-01');
+      fireEvent.click(getByRole('button', { name: 'Liberar' }));
+      expect(getByText('La fecha de salida no puede ser anterior a la de entrada')).toBeTruthy();
+      expect(writes(requests)).toEqual([]);
+
+      type(container, 'fechaSalida', '2026-12-01');
+      fireEvent.click(getByRole('button', { name: 'Liberar' }));
+
+      await waitFor(() => expect(within(unidadRow(container, 'Habitación 5')).getByText('Disponible')).toBeTruthy());
+      expect(writes(requests)).toEqual([
+        { method: 'POST', path: '/api/inquilinos/i1/liberar', body: { fechaSalida: '2026-12-01' }, auth: 'Bearer abc' },
+      ]);
+    });
+
+    it('shows the backend message when deactivating an occupied unit', async () => {
+      fakeApi({ conflict: 'La unidad tiene un inquilino; liberala antes de desactivarla' });
+      const { container, getByRole, findByText } = renderPage();
+      await waitFor(() => expect(cards(container)).toHaveLength(1));
+
+      fireEvent.click(getByRole('button', { name: 'Desactivar Habitación 5' }));
+
+      expect(await findByText('La unidad tiene un inquilino; liberala antes de desactivarla')).toBeTruthy();
+    });
   });
 });

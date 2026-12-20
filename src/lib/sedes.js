@@ -62,8 +62,8 @@ function errorMessage(status, body) {
   return `Error del servidor: ${status}`;
 }
 
-/** Calls the sedes API; resolves with `data` and rejects with an Error carrying `status`. */
-async function request(path, { method = 'GET', json, token }) {
+/** Calls the admin API; resolves with `data` and rejects with an Error carrying `status`. */
+export async function request(path, { method = 'GET', json, token }) {
   const response = await apiFetch(buildApiUrl(getApiBase(), path), { method, json, token });
   const body = await response.json().catch(() => null);
   if (!response.ok) {
