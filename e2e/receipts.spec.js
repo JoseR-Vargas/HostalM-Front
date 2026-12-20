@@ -23,7 +23,7 @@ const RECEIPTS = [
   {
     name: 'rent receipt (comprobante de pago)',
     path: '/comprobante-pago',
-    idleLabel: 'Generar y Descargar PDF',
+    idleLabel: 'Enviar y Descargar PDF',
     tipo: 'pago',
     amounts: { monto: '200.000,50' },
     invalidAmounts: { monto: '0' },
