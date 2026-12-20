@@ -9,7 +9,7 @@ const SHEET_STYLE = {
   background: '#ffffff',
   fontFamily: 'Arial, Helvetica, sans-serif',
   fontSize: '11pt',
-  color: '#f62039',
+  color: '#000000',
   position: 'relative',
   boxSizing: 'border-box',
 };
@@ -56,7 +56,7 @@ const HEADER_STYLE = {
 const TITLE_STYLE = { fontSize: '13pt', fontWeight: 700, letterSpacing: '1px' };
 const DATE_STYLE = { fontSize: '11pt', fontWeight: 600 };
 
-const VALUE_STYLE = { color: '#c05e00' };
+const VALUE_STYLE = { color: '#000000' };
 const LABEL_STYLE = { fontWeight: 700 };
 const DIVIDER_STYLE = { border: 'none', borderTop: '1.5px solid #f62039', margin: 0 };
 const TABLE_STYLE = { width: '100%', borderCollapse: 'collapse', marginTop: 0 };
