@@ -1,0 +1,17 @@
+{
+  "id": "/app",
+  "name": "Hostal Mayelewoo",
+  "short_name": "Mayelewoo",
+  "description": "Carga de medidores y vouchers para inquilinos del Hostal Mayelewoo.",
+  "start_url": "/app",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#152751",
+  "background_color": "#ffffff",
+  "lang": "es",
+  "icons": [
+    { "src": "/icons/inquilinos-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/inquilinos-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/inquilinos-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
