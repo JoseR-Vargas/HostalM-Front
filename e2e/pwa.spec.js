@@ -4,6 +4,8 @@ import { ADMIN_PAGES, expect, FIXED_NOW, test } from './support/fixtures.js';
 
 const IPHONE_UA =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
+const ANDROID_UA =
+  'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36';
 const TENANT_PATHS = ['/', '/app', '/vouchers', '/calculator-medidor'];
 const TENANT_PROMPT = 'Instalá Hostal Mayelewoo en tu celular para cargar medidores y vouchers sin buscar el link.';
 const TENANT_IOS = 'Para instalar Hostal Mayelewoo, tocá Compartir y después “Agregar a inicio”.';
@@ -82,7 +84,20 @@ test.describe('tenant start screen', () => {
   });
 });
 
+test.describe('install banner on desktop', () => {
+  test('desktop Chrome gets no banner even when it offers to install', async ({ page }) => {
+    for (const path of ['/app', '/login']) {
+      await page.goto(path);
+      await fireInstallPrompt(page);
+      await expect(page.locator('header').first()).toBeVisible();
+      await expect(banner(page)).toHaveCount(0);
+    }
+  });
+});
+
 test.describe('install banner on Android (beforeinstallprompt)', () => {
+  test.use({ userAgent: ANDROID_UA });
+
   for (const path of TENANT_PATHS) {
     test(`offers the tenant app on ${path}`, async ({ page }) => {
       await page.goto(path);

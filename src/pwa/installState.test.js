@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { dismiss, isDismissed, isIos, isStandalone } from './installState';
+import { dismiss, isAndroid, isDismissed, isIos, isStandalone } from './installState';
 
 const IPHONE_UA =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
@@ -49,6 +49,15 @@ describe('isIos', () => {
   it('is false on Android and on a desktop Mac', () => {
     expect(isIos({ userAgent: ANDROID_UA, platform: 'Linux armv8l', maxTouchPoints: 5 })).toBe(false);
     expect(isIos({ userAgent: MAC_UA, platform: 'MacIntel', maxTouchPoints: 0 })).toBe(false);
+  });
+});
+
+describe('isAndroid', () => {
+  it('detects Android and nothing else', () => {
+    expect(isAndroid({ userAgent: ANDROID_UA })).toBe(true);
+    expect(isAndroid({ userAgent: IPHONE_UA })).toBe(false);
+    expect(isAndroid({ userAgent: MAC_UA })).toBe(false);
+    expect(isAndroid(undefined)).toBe(false);
   });
 });
 

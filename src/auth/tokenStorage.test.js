@@ -57,6 +57,35 @@ describe('tokenStorage inside the installed app', () => {
   });
 });
 
+describe('tokenStorage keeps the browser tab and the installed app apart', () => {
+  it('a browser tab ignores the installed app token, and the other way round', () => {
+    localStorage.setItem(KEY, 'app');
+    sessionStorage.setItem(KEY, 'tab');
+    stubStandalone(false);
+    expect(getToken(NOW)).toBe('tab');
+    clearToken();
+    expect(localStorage.getItem(KEY)).toBe('app');
+
+    stubStandalone(true);
+    sessionStorage.setItem(KEY, 'tab');
+    expect(getToken(NOW)).toBe('app');
+  });
+
+  it('dropping an expired app token leaves the browser tab token alone', () => {
+    stubStandalone(true);
+    localStorage.setItem(KEY, jwt({ exp: NOW / 1000 - 60 }));
+    sessionStorage.setItem(KEY, 'tab');
+    expect(getToken(NOW)).toBeNull();
+    expect(sessionStorage.getItem(KEY)).toBe('tab');
+  });
+
+  it('drops a JWT that expires exactly now', () => {
+    stubStandalone(true);
+    setToken(jwt({ exp: NOW / 1000 }));
+    expect(getToken(NOW)).toBeNull();
+  });
+});
+
 describe('readTokenExpiry', () => {
   it('reads exp from a base64url JWT payload', () => {
     // «~~~» encodes to base64 with «+», which base64url turns into «-».

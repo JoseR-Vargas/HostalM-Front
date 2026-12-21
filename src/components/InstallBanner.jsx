@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { bannerAppForPath, PWA_APPS } from '../pwa/pwaApps';
-import { dismiss, isDismissed, isIos, isStandalone } from '../pwa/installState';
+import { dismiss, isAndroid, isDismissed, isIos, isStandalone } from '../pwa/installState';
 import { useInstallPrompt } from '../pwa/useInstallPrompt';
 import { Button } from './ui';
 
@@ -32,7 +32,8 @@ export default function InstallBanner() {
 
   if (!app || installed || isStandalone() || isDismissed(app)) return null;
 
-  const mode = canInstall ? 'prompt' : isIos() ? 'ios' : null;
+  // Phones only: Android gets the native dialog, iOS the Compartir steps; desktop gets nothing.
+  const mode = canInstall && isAndroid() ? 'prompt' : isIos() ? 'ios' : null;
   if (!mode) return null;
 
   const close = () => {

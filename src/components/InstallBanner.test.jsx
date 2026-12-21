@@ -6,6 +6,10 @@ import { resetInstallPrompt } from '../pwa/useInstallPrompt';
 
 const IPHONE_UA =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
+const ANDROID_UA =
+  'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36';
+const DESKTOP_UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const TENANT_PROMPT = 'Instalá Hostal Mayelewoo en tu celular para cargar medidores y vouchers sin buscar el link.';
 const TENANT_IOS = 'Para instalar Hostal Mayelewoo, tocá Compartir y después “Agregar a inicio”.';
 const ADMIN_PROMPT = 'Instalá Mayelewoo Admin para entrar al panel desde el celular.';
@@ -53,6 +57,8 @@ afterEach(() => {
 });
 
 describe('InstallBanner on Android (beforeinstallprompt)', () => {
+  beforeEach(() => stubUserAgent(ANDROID_UA));
+
   it.each(['/', '/app', '/vouchers', '/calculator-medidor'])('offers the tenant app on %s', (path) => {
     fireInstallPrompt(path);
     renderAt(path);
@@ -122,6 +128,24 @@ describe('InstallBanner on iPhone', () => {
 });
 
 describe('InstallBanner hiding rules', () => {
+  it.each(['/login', '/app'])('shows nothing in desktop Chrome even when it offers to install (%s)', (path) => {
+    stubUserAgent(DESKTOP_UA);
+    fireInstallPrompt(path);
+    renderAt(path);
+    expect(banner()).toBeNull();
+  });
+
+  it('installing the tenant app does not hide the admin banner', () => {
+    stubUserAgent(ANDROID_UA);
+    fireInstallPrompt('/app');
+    act(() => {
+      window.dispatchEvent(new Event('appinstalled'));
+    });
+    stubUserAgent(IPHONE_UA);
+    renderAt('/login');
+    expect(screen.getByText(ADMIN_IOS)).toBeTruthy();
+  });
+
   it('never shows inside an installed app', () => {
     stubUserAgent(IPHONE_UA);
     standalone = true;

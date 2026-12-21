@@ -6,7 +6,7 @@ import { appForPath } from './pwaApps';
  * linked manifest is not installed, often before React renders, so the event is captured at module load.
  * Each saved event remembers which app it belongs to: the manifest changes with the route.
  */
-let state = { prompt: null, app: null, installed: false };
+let state = { prompt: null, app: null, installed: [] };
 const listeners = new Set();
 
 function setState(next) {
@@ -17,11 +17,20 @@ function setState(next) {
 function handleBeforeInstallPrompt(event) {
   // Keep Chrome's own mini-infobar away; the banner offers the install instead.
   event.preventDefault();
-  setState({ prompt: event, app: appForPath(window.location.pathname), installed: false });
+  const app = appForPath(window.location.pathname);
+  // The browser offers it again, so it is not installed (any more).
+  setState({ prompt: event, app, installed: state.installed.filter((name) => name !== app) });
+}
+
+/** Installed apps of this visit. Only the app of the current page was installed, never both. */
+function markInstalled(app) {
+  if (!state.installed.includes(app)) setState({ installed: [...state.installed, app] });
 }
 
 function handleAppInstalled() {
-  setState({ prompt: null, app: null, installed: true });
+  const app = state.app ?? appForPath(window.location.pathname);
+  setState({ prompt: null, app: null });
+  markInstalled(app);
 }
 
 /** Attaches the window listeners once. Called at module load; exported for tests. */
@@ -35,7 +44,7 @@ export function listenForInstallPrompt() {
 
 /** Forgets any saved prompt. Tests only. */
 export function resetInstallPrompt() {
-  state = { prompt: null, app: null, installed: false };
+  state = { prompt: null, app: null, installed: [] };
   listeners.forEach((listener) => listener());
 }
 
@@ -51,7 +60,7 @@ const getSnapshot = () => state;
 /**
  * `{ canInstall, installed, install }` for `app`.
  * - `canInstall`: the browser offered to install this app and the offer has not been used yet.
- * - `installed`: the browser reported `appinstalled` during this visit.
+ * - `installed`: this app was installed during this visit (`appinstalled` or an accepted dialog).
  * - `install()`: opens the native dialog and resolves to `'accepted'`, `'dismissed'` or `'unavailable'`.
  */
 export function useInstallPrompt(app) {
@@ -66,9 +75,9 @@ export function useInstallPrompt(app) {
     await prompt.prompt();
     const choice = await prompt.userChoice;
     const outcome = choice?.outcome === 'accepted' ? 'accepted' : 'dismissed';
-    if (outcome === 'accepted') setState({ installed: true });
+    if (outcome === 'accepted') markInstalled(app);
     return outcome;
   }, [app]);
 
-  return { canInstall, installed: current.installed, install };
+  return { canInstall, installed: current.installed.includes(app), install };
 }

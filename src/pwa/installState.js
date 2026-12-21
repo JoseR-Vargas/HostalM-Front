@@ -19,6 +19,14 @@ export function isIos(navigatorLike = typeof navigator === 'undefined' ? undefin
   return /iPhone|iPad|iPod/i.test(userAgent) || (platform === 'MacIntel' && maxTouchPoints > 1);
 }
 
+/**
+ * True on Android phones and tablets. Chrome also fires `beforeinstallprompt` on desktop, but the
+ * install banner is only for phones (SPEC 04), so the native prompt is offered on Android only.
+ */
+export function isAndroid(navigatorLike = typeof navigator === 'undefined' ? undefined : navigator) {
+  return /Android/i.test(navigatorLike?.userAgent ?? '');
+}
+
 function readDismissedAt(app) {
   try {
     const value = localStorage.getItem(PWA_DISMISSED_KEYS[app]);
