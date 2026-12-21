@@ -1,17 +1,18 @@
 import { createContext, useCallback, useMemo, useState } from 'react';
-import { TOKEN_STORAGE_KEY } from '../lib/constants';
 import { authenticate, prewarmBackend } from './authApi';
+import { clearToken, getToken, setToken as storeToken } from './tokenStorage';
 
 const SLOW_LOGIN_MS = 4500;
 
 export const AuthContext = createContext(null);
 
 /**
- * Holds the admin session. The token lives in sessionStorage (cleared when the
- * tab closes) and only its presence is checked, as in the original app.
+ * Holds the admin session. The token lives in sessionStorage in a browser tab (cleared when the tab
+ * closes) and in localStorage inside the installed app (see `tokenStorage.js`). An expired JWT is
+ * dropped when the app opens; otherwise only the token's presence is checked, as in the original app.
  */
 export function AuthProvider({ children }) {
-  const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN_STORAGE_KEY));
+  const [token, setToken] = useState(() => getToken());
 
   /**
    * Resolves to `{ success: true }` or `{ success: false, message }`.
@@ -24,7 +25,7 @@ export function AuthProvider({ children }) {
       const result = await authenticate({ email, password });
       if (!result.success) return result;
 
-      sessionStorage.setItem(TOKEN_STORAGE_KEY, result.token);
+      storeToken(result.token);
       setToken(result.token);
       return { success: true };
     } finally {
@@ -33,7 +34,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const logout = useCallback(() => {
-    sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+    clearToken();
     setToken(null);
   }, []);
 
