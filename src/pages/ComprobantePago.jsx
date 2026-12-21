@@ -17,6 +17,7 @@ import {
   validatePaymentReceipt,
 } from '../lib/receipts';
 import { EMAIL_SENDING_LABEL, useReceiptEmail } from '../lib/useReceiptEmail';
+import { useReceiptOptions } from '../lib/useReceiptOptions';
 import { useReceiptPdf } from '../lib/useReceiptPdf';
 
 const BUTTON_LABEL = 'Enviar y Descargar PDF';
@@ -33,6 +34,7 @@ export default function ComprobantePago() {
     monto: '',
   }));
   const [errors, setErrors] = useState([]);
+  const receiptOptions = useReceiptOptions();
   const { templateRef, processing, generate } = useReceiptPdf();
   const { sending, status: emailStatus, send: sendEmail, resetStatus: resetEmailStatus } = useReceiptEmail();
 
@@ -70,7 +72,7 @@ export default function ComprobantePago() {
         <FormCard>
           <SectionSubtitle>Datos del comprobante</SectionSubtitle>
 
-          <ReceiptIdentityFields values={values} errors={errors} onChange={handleChange} />
+          <ReceiptIdentityFields values={values} errors={errors} onChange={handleChange} options={receiptOptions} />
 
           <ReceiptEmailFields values={values} errors={errors} onChange={handleChange} />
 
