@@ -51,6 +51,7 @@ describe('legacy URL redirects', () => {
     'calcular-pago',
     'comprobante-pago',
     'comprobante-servicios',
+    'sedes',
   ])('redirects /%s.html to the admin route and then to login without a token', (page) => {
     expect(renderAt(`/${page}.html`)).toBe('/login');
   });
@@ -67,6 +68,7 @@ describe('route access', () => {
     '/calcular-pago',
     '/comprobante-pago',
     '/comprobante-servicios',
+    '/sedes',
   ])('%s requires a token', (path) => {
     expect(renderAt(path)).toBe('/login');
     cleanup();

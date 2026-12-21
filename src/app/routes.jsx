@@ -8,6 +8,7 @@ import Dashboard from '../pages/Dashboard';
 import DashboardCalculator from '../pages/DashboardCalculator';
 import Home from '../pages/Home';
 import Login from '../pages/Login';
+import Sedes from '../pages/Sedes';
 import Vouchers from '../pages/Vouchers';
 
 const PUBLIC_ROUTES = [
@@ -22,6 +23,7 @@ const ADMIN_ROUTES = [
   { path: '/calcular-pago', element: <CalcularPago /> },
   { path: '/comprobante-pago', element: <ComprobantePago /> },
   { path: '/comprobante-servicios', element: <ComprobanteServicios /> },
+  { path: '/sedes', element: <Sedes /> },
 ];
 
 // `/xxx.html` URLs of the static app keep working.

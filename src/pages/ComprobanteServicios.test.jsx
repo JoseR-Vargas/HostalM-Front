@@ -4,12 +4,17 @@ import { MemoryRouter } from 'react-router-dom';
 import { AuthProvider } from '../auth/AuthContext';
 import { downloadPdf } from '../lib/pdf';
 import { getDefaultReceiptDate } from '../lib/receipts';
+import { buildReceiptOptions } from '../lib/inquilinos';
+import { RECEIPT_OPTIONS_ERROR, useReceiptOptions } from '../lib/useReceiptOptions';
 import ComprobanteServicios from './ComprobanteServicios';
 
 // The bell polls the same endpoints these tests mock; it has its own tests (NotificationBell.test.jsx).
 vi.mock('../components/NotificationBell', () => ({ default: () => null }));
 
 vi.mock('../lib/pdf', () => ({ downloadPdf: vi.fn() }));
+// GET /api/sedes is loaded by this hook (it has its own tests); here it returns the options each test sets.
+vi.mock('../lib/useReceiptOptions', async (importOriginal) => ({ ...(await importOriginal()), useReceiptOptions: vi.fn() }));
+
 // The Preline plugins never finish loading here, so the form is driven through the native controls the period and date
 // fields fall back to (the fields and their plugins have their own tests; `e2e/receipts.spec.js` covers the real ones).
 vi.mock('@preline/select/non-auto.mjs', () => new Promise(() => {}));
@@ -43,6 +48,7 @@ const erroredGroups = (container) => [...container.querySelectorAll('.form-group
 
 beforeEach(() => {
   sessionStorage.setItem('mayelewoo_admin_token', 'abc');
+  useReceiptOptions.mockReturnValue({ clientes: [], propiedades: [], error: '' });
   downloadPdf.mockReset();
   downloadPdf.mockResolvedValue(undefined);
 });
@@ -61,7 +67,7 @@ describe('ComprobanteServicios', () => {
     expect(container.querySelector('label[for="montoAgua"]').textContent).toBe('Monto Agua ($)');
     expect(container.querySelector('label[for="montoLuz"]').textContent).toBe('Monto Luz ($)');
     expect(container.querySelector('#btnGenerar').textContent).toBe('Generar Comprobante de Servicios');
-    expect([...container.querySelectorAll('nav.nav-menu a')].map((a) => a.textContent)).toEqual(['Comprobantes', 'Servicios', 'Medidor', 'Alquiler', 'Calcular Pago']);
+    expect([...container.querySelectorAll('nav.nav-menu a')].map((a) => a.textContent)).toEqual(['Comprobantes', 'Servicios', 'Medidor', 'Alquiler', 'Calcular Pago', 'Sedes']);
   });
 
   it('renders the PAGADO stamp inside the hidden A4 template', () => {
@@ -289,5 +295,83 @@ describe('ComprobanteServicios recipient emails', () => {
     await waitFor(() => expect(window.alert).toHaveBeenCalled());
     await act(async () => {});
     expect(sendCalls(fetch)).toHaveLength(0);
+  });
+});
+
+describe('ComprobanteServicios tenant comboboxes', () => {
+  const SEDES = [
+    {
+      _id: 's1',
+      direccion: 'Humberto Primo 3070',
+      activa: true,
+      unidades: [
+        {
+          _id: 'u1',
+          tipo: 'habitacion',
+          identificador: '4',
+          activa: true,
+          inquilino: { _id: 'i1', nombre: 'Jennifer', apellido: 'Martínez', dni: '12.345.678', email: 'jen@example.com' },
+        },
+        { _id: 'u2', tipo: 'apartamento', identificador: '2A', activa: true, inquilino: null },
+      ],
+    },
+  ];
+  const value = (container, id) => container.querySelector(`#${id}`).value;
+  const pick = (container, id, query, label) => {
+    type(container, id, query);
+    const option = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === label);
+    fireEvent.mouseDown(option);
+  };
+
+  beforeEach(() => useReceiptOptions.mockReturnValue({ ...buildReceiptOptions(SEDES), error: '' }));
+
+  it('filters current tenants by name or DNI and fills client, property and both emails', () => {
+    const { container } = renderPage();
+    type(container, 'email2', 'viejo@example.com');
+
+    type(container, 'cliente', '12345678');
+    expect([...document.querySelectorAll('[role="option"]')].map((o) => o.textContent)).toEqual([
+      'Jennifer Martínez · DNI 12.345.678',
+    ]);
+    pick(container, 'cliente', 'mart', 'Jennifer Martínez · DNI 12.345.678');
+
+    expect(value(container, 'cliente')).toBe('Jennifer Martínez');
+    expect(value(container, 'propiedad')).toBe('Humberto Primo 3070 Habitación 4');
+    expect(value(container, 'email1')).toBe('jen@example.com');
+    expect(value(container, 'email2')).toBe('');
+  });
+
+  it('fills the same from an occupied property, and only the property from a free one', () => {
+    const { container } = renderPage();
+
+    pick(container, 'propiedad', 'habitacion 4', 'Humberto Primo 3070 Habitación 4');
+    expect(value(container, 'cliente')).toBe('Jennifer Martínez');
+    expect(value(container, 'email1')).toBe('jen@example.com');
+
+    type(container, 'cliente', 'Otra Persona');
+    pick(container, 'propiedad', '2a', 'Humberto Primo 3070 Apartamento 2A');
+    expect(value(container, 'propiedad')).toBe('Humberto Primo 3070 Apartamento 2A');
+    expect(value(container, 'cliente')).toBe('Otra Persona');
+    expect(value(container, 'email1')).toBe('jen@example.com');
+  });
+
+  it('keeps the filled fields editable', () => {
+    const { container } = renderPage();
+
+    pick(container, 'cliente', 'jen', 'Jennifer Martínez · DNI 12.345.678');
+    type(container, 'cliente', 'Jennifer M.');
+
+    expect(value(container, 'cliente')).toBe('Jennifer M.');
+    expect(text(container, 'pdf-cliente')).toBe('JENNIFER M.');
+  });
+
+  it('shows a notice when the tenants could not be loaded, and the fields still take free text', () => {
+    useReceiptOptions.mockReturnValue({ clientes: [], propiedades: [], error: RECEIPT_OPTIONS_ERROR });
+    const { container, getByText } = renderPage();
+
+    expect(getByText('No se pudieron cargar los inquilinos; podés completar los datos a mano')).toBeTruthy();
+    type(container, 'cliente', 'Jennifer Martínez');
+    expect(value(container, 'cliente')).toBe('Jennifer Martínez');
+    expect(document.querySelector('[role="listbox"]')).toBeNull();
   });
 });

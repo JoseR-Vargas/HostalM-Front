@@ -69,6 +69,7 @@ export const ADMIN_PAGES = [
   '/calcular-pago',
   '/comprobante-pago',
   '/comprobante-servicios',
+  '/sedes',
 ];
 
 export const PUBLIC_PAGES = ['/', '/login', '/vouchers', '/calculator-medidor'];

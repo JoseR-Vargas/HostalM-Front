@@ -35,6 +35,7 @@ function defaultHandlers() {
     ['GET', '/api/vouchers', { json: { success: true, data: [] } }],
     ['POST', '/api/vouchers', { json: { success: true } }],
     ['GET', '/api/calculos-medidor', { json: { success: true, data: [] } }],
+    ['GET', '/api/sedes', { json: { success: true, data: [] } }],
     ['POST', '/api/calculos-medidor', { json: { success: true } }],
     [
       'GET',
