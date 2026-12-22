@@ -7,7 +7,7 @@ test.describe('route guard', () => {
     test(`${path} without a session ends on the login page`, async ({ page, mock }) => {
       await page.goto(path);
 
-      await expect(page).toHaveURL(/\/login$/);
+      await expect(page).toHaveURL(/\/admin\/login$/);
       await expect(page.locator('.login-title')).toHaveText('Acceso Administrador');
       expect(mock.requests.filter((request) => request.path.startsWith('/api/'))).toEqual([]);
     });
@@ -21,23 +21,23 @@ test.describe('route guard', () => {
 
       await page.locator('.logout-btn').click();
 
-      await expect(page).toHaveURL(/\/login$/);
+      await expect(page).toHaveURL(/\/admin\/login$/);
       expect(await storedToken(page)).toBeNull();
 
       // The session is really gone: the admin page bounces back to login.
       await page.goto(path);
-      await expect(page).toHaveURL(/\/login$/);
+      await expect(page).toHaveURL(/\/admin\/login$/);
     });
   }
 
   test('the admin menu navigates between admin pages while signed in', async ({ page, signIn }) => {
     await signIn();
-    await page.goto('/dashboard');
+    await page.goto('/admin/dashboard');
 
     await expect(page.locator('.nav-link')).toHaveText(['Comprobantes', 'Servicios', 'Medidor', 'Alquiler', 'Calcular Pago', 'Sedes']);
 
     await page.getByRole('link', { name: 'Alquiler' }).click();
-    await expect(page).toHaveURL(/\/comprobante-pago$/);
+    await expect(page).toHaveURL(/\/admin\/comprobante-pago$/);
     await expect(page.locator('.section-title')).toHaveText('Comprobante de Pago');
   });
 });

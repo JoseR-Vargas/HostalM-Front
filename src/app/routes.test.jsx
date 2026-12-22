@@ -32,9 +32,6 @@ afterEach(() => {
 describe('legacy URL redirects', () => {
   it.each([
     ['/index.html', '/'],
-    ['/login.html', '/login'],
-    ['/vouchers.html', '/vouchers'],
-    ['/calculator-medidor.html', '/calculator-medidor'],
     ['/contadores-luz', '/'],
     ['/contadores-luz.html', '/'],
     ['/dashboard-luz', '/'],
@@ -44,8 +41,22 @@ describe('legacy URL redirects', () => {
     expect(renderAt(from)).toBe(to);
   });
 
+  // Links already sent to tenants and bookmarks from before SPEC 04, with and without `.html`.
+  it.each([
+    ['/vouchers', '/app/vouchers'],
+    ['/vouchers.html', '/app/vouchers'],
+    ['/calculator-medidor', '/app/medidores'],
+    ['/calculator-medidor.html', '/app/medidores'],
+    ['/login', '/admin/login'],
+    ['/login.html', '/admin/login'],
+  ])('%s moved to %s', (from, to) => {
+    expect(renderAt(from)).toBe(to);
+  });
+
   it('keeps the query string and hash', () => {
-    expect(renderAt('/vouchers.html?backend=local#top')).toBe('/vouchers?backend=local#top');
+    expect(renderAt('/vouchers.html?backend=local#top')).toBe('/app/vouchers?backend=local#top');
+    cleanup();
+    expect(renderAt('/vouchers?backend=local#top')).toBe('/app/vouchers?backend=local#top');
   });
 
   it.each([
@@ -55,25 +66,32 @@ describe('legacy URL redirects', () => {
     'comprobante-pago',
     'comprobante-servicios',
     'sedes',
-  ])('redirects /%s.html to the admin route and then to login without a token', (page) => {
-    expect(renderAt(`/${page}.html`)).toBe('/login');
+  ])('redirects /%s and /%s.html to /admin/%s (and to the login without a token)', (page) => {
+    expect(renderAt(`/${page}`)).toBe('/admin/login');
+    cleanup();
+    expect(renderAt(`/${page}.html`)).toBe('/admin/login');
+    cleanup();
+    sessionStorage.setItem(KEY, 'abc');
+    expect(renderAt(`/${page}`)).toBe(`/admin/${page}`);
+    cleanup();
+    expect(renderAt(`/${page}.html`)).toBe(`/admin/${page}`);
   });
 });
 
 describe('route access', () => {
-  it.each(['/', '/app', '/login', '/vouchers', '/calculator-medidor'])('%s is public', (path) => {
+  it.each(['/', '/app', '/app/vouchers', '/app/medidores', '/admin/login'])('%s is public', (path) => {
     expect(renderAt(path)).toBe(path);
   });
 
   it.each([
-    '/dashboard',
-    '/dashboard-calculator',
-    '/calcular-pago',
-    '/comprobante-pago',
-    '/comprobante-servicios',
-    '/sedes',
+    '/admin/dashboard',
+    '/admin/dashboard-calculator',
+    '/admin/calcular-pago',
+    '/admin/comprobante-pago',
+    '/admin/comprobante-servicios',
+    '/admin/sedes',
   ])('%s requires a token', (path) => {
-    expect(renderAt(path)).toBe('/login');
+    expect(renderAt(path)).toBe('/admin/login');
     cleanup();
     sessionStorage.setItem(KEY, 'abc');
     expect(renderAt(path)).toBe(path);
@@ -91,13 +109,13 @@ describe('installed tenant app', () => {
 
   it('keeps the tenant pages where they are', () => {
     stubStandalone();
-    expect(renderAt('/vouchers')).toBe('/vouchers');
+    expect(renderAt('/app/vouchers')).toBe('/app/vouchers');
   });
 
   it('shows the start screen with both tenant sections', () => {
     stubStandalone();
     renderAt('/');
-    expect(screen.getByRole('link', { name: /Medidores/ }).getAttribute('href')).toBe('/calculator-medidor');
-    expect(screen.getByRole('link', { name: /Vouchers/ }).getAttribute('href')).toBe('/vouchers');
+    expect(screen.getByRole('link', { name: /Medidores/ }).getAttribute('href')).toBe('/app/medidores');
+    expect(screen.getByRole('link', { name: /Vouchers/ }).getAttribute('href')).toBe('/app/vouchers');
   });
 });

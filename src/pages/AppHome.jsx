@@ -1,10 +1,11 @@
 import { Link } from 'react-router-dom';
+import { PATHS } from '../app/paths';
 import PublicHeader from '../components/PublicHeader';
 import { HOSTAL_NAME } from '../lib/constants';
 
 const SECTIONS = [
-  { to: '/calculator-medidor', label: 'Medidores', description: 'Cargá la medición de luz de tu unidad.' },
-  { to: '/vouchers', label: 'Vouchers', description: 'Subí el comprobante de tu pago.' },
+  { to: PATHS.medidores, label: 'Medidores', description: 'Cargá la medición de luz de tu unidad.' },
+  { to: PATHS.vouchers, label: 'Vouchers', description: 'Subí el comprobante de tu pago.' },
 ];
 
 const CARD =
@@ -16,7 +17,7 @@ const CARD =
 export default function AppHome() {
   return (
     <>
-      <PublicHeader logoOnly />
+      <PublicHeader />
 
       <section className="app-home px-4 pt-36 pb-8 tablet:pt-[100px] phone:pt-[90px]">
         <div className="container mx-auto w-full max-w-[480px]">

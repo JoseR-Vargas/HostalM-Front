@@ -1,6 +1,7 @@
 import { expect, test } from './support/fixtures.js';
 
-// Old static-site `.html` URLs keep working through client-side redirects.
+// Old static-site `.html` URLs, and the URLs from before SPEC 04 (`/vouchers`, `/dashboard`...), keep working
+// through client-side redirects to the `/app` and `/admin` pages.
 test.describe('old .html URL redirects', () => {
   const location = (page) => {
     const url = new URL(page.url());
@@ -22,9 +23,12 @@ test.describe('old .html URL redirects', () => {
   });
 
   const PUBLIC = [
-    ['/login.html', '/login', '.login-title'],
-    ['/vouchers.html', '/vouchers', '#voucherForm'],
-    ['/calculator-medidor.html', '/calculator-medidor', '#calculatorForm'],
+    ['/login.html', '/admin/login', '.login-title'],
+    ['/login', '/admin/login', '.login-title'],
+    ['/vouchers.html', '/app/vouchers', '#voucherForm'],
+    ['/vouchers', '/app/vouchers', '#voucherForm'],
+    ['/calculator-medidor.html', '/app/medidores', '#calculatorForm'],
+    ['/calculator-medidor', '/app/medidores', '#calculatorForm'],
   ];
 
   for (const [from, to, marker] of PUBLIC) {
@@ -39,22 +43,28 @@ test.describe('old .html URL redirects', () => {
   test('/vouchers.html?x=1 keeps the query string', async ({ page }) => {
     await page.goto('/vouchers.html?x=1');
 
-    await expect.poll(() => location(page)).toBe('/vouchers?x=1');
+    await expect.poll(() => location(page)).toBe('/app/vouchers?x=1');
     await expect(page.locator('#voucherForm')).toBeVisible();
   });
 
   test('the ?backend override survives the redirect', async ({ page }) => {
     await page.goto('/vouchers.html?backend=local');
 
-    await expect.poll(() => location(page)).toBe('/vouchers?backend=local');
+    await expect.poll(() => location(page)).toBe('/app/vouchers?backend=local');
   });
 
   const ADMIN = [
-    ['/dashboard.html', '/dashboard', '#voucherTable'],
-    ['/dashboard-calculator.html', '/dashboard-calculator', '#calculatorTable'],
-    ['/calcular-pago.html', '/calcular-pago', '#btnCalcularPrecio'],
-    ['/comprobante-pago.html', '/comprobante-pago', '#btnGenerar'],
-    ['/comprobante-servicios.html', '/comprobante-servicios', '#btnGenerar'],
+    ['/dashboard.html', '/admin/dashboard', '#voucherTable'],
+    ['/dashboard', '/admin/dashboard', '#voucherTable'],
+    ['/dashboard-calculator.html', '/admin/dashboard-calculator', '#calculatorTable'],
+    ['/dashboard-calculator', '/admin/dashboard-calculator', '#calculatorTable'],
+    ['/calcular-pago.html', '/admin/calcular-pago', '#btnCalcularPrecio'],
+    ['/calcular-pago', '/admin/calcular-pago', '#btnCalcularPrecio'],
+    ['/comprobante-pago.html', '/admin/comprobante-pago', '#btnGenerar'],
+    ['/comprobante-pago', '/admin/comprobante-pago', '#btnGenerar'],
+    ['/comprobante-servicios.html', '/admin/comprobante-servicios', '#btnGenerar'],
+    ['/comprobante-servicios', '/admin/comprobante-servicios', '#btnGenerar'],
+    ['/sedes', '/admin/sedes', '#btnNuevaSede'],
   ];
 
   for (const [from, to, marker] of ADMIN) {
@@ -69,7 +79,7 @@ test.describe('old .html URL redirects', () => {
     test(`${from} ends on the login page without a session`, async ({ page }) => {
       await page.goto(from);
 
-      await expect.poll(() => location(page)).toBe('/login');
+      await expect.poll(() => location(page)).toBe('/admin/login');
     });
   }
 

@@ -13,7 +13,7 @@ afterEach(cleanup);
 describe('PwaHead', () => {
   it('links the admin manifest on an admin route', () => {
     render(
-      <MemoryRouter initialEntries={['/sedes']}>
+      <MemoryRouter initialEntries={['/admin/sedes']}>
         <PwaHead />
       </MemoryRouter>,
     );
@@ -22,9 +22,9 @@ describe('PwaHead', () => {
 
   it('follows route changes', () => {
     render(
-      <MemoryRouter initialEntries={['/login']}>
+      <MemoryRouter initialEntries={['/admin/login']}>
         <PwaHead />
-        <Link to="/vouchers">ir</Link>
+        <Link to="/app/vouchers">ir</Link>
       </MemoryRouter>,
     );
     expect(manifestHref()).toBe('/manifest-admin.webmanifest');

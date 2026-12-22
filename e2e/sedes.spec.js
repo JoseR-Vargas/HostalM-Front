@@ -1,6 +1,6 @@
 import { expect, FAKE_TOKEN, test } from './support/fixtures.js';
 
-const PAGE = '/sedes';
+const PAGE = '/admin/sedes';
 
 /** Small stateful stand-in for the sedes API, so the list reflects every write. */
 function installSedesApi(mock) {

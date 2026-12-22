@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom';
+import { PATHS } from '../app/paths';
 import { useAuth } from '../auth/useAuth';
 import Header from './Header';
 import NotificationBell from './NotificationBell';
@@ -14,7 +15,7 @@ export default function AdminHeader() {
 
   const handleLogout = () => {
     logout();
-    navigate('/login', { replace: true });
+    navigate(PATHS.login, { replace: true });
   };
 
   return (

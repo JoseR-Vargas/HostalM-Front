@@ -3,7 +3,7 @@ import { expect, FAKE_TOKEN, FIXED_NOW, test } from './support/fixtures.js';
 import { fileParts, textFields } from './support/multipart.js';
 
 const PRICE_PER_KWH = 439.26;
-const PAGE = '/calculator-medidor';
+const PAGE = '/app/medidores';
 
 // Synthetic DNI that satisfies the field's native min/max (1000000..99999999).
 const PERSON = {

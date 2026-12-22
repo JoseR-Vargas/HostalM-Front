@@ -1,8 +1,9 @@
-import { ADMIN_PATHS } from '../app/routes';
+import { ADMIN_SCOPE, MOVED_PAGES, PATHS, TENANT_SCOPE } from '../app/paths';
 
 /**
- * The two installable apps served by this site (SPEC 04). Both use scope `/` with a different manifest `id`;
- * the route decides which manifest the page links (see `pwaHead.js`).
+ * The two installable apps served by this site (SPEC 04): the tenant app (scope `/app`) and the admin app
+ * (scope `/admin`). The scopes must not overlap, or Android does not offer the second install. The route
+ * decides which manifest the page links (see `pwaHead.js`).
  */
 export const PWA_APPS = {
   inquilinos: {
@@ -10,26 +11,41 @@ export const PWA_APPS = {
     appleIcon: '/icons/inquilinos-apple-180.png',
     appleTitle: 'Mayelewoo',
     name: 'Hostal Mayelewoo',
-    bannerPaths: ['/', '/app', '/vouchers', '/calculator-medidor'],
+    scope: TENANT_SCOPE,
+    bannerPaths: [PATHS.landing, PATHS.appHome, PATHS.vouchers, PATHS.medidores],
   },
   admin: {
     manifest: '/manifest-admin.webmanifest',
     appleIcon: '/icons/admin-apple-180.png',
     appleTitle: 'MW Admin',
     name: 'Mayelewoo Admin',
-    bannerPaths: ['/login', ...ADMIN_PATHS],
+    scope: ADMIN_SCOPE,
+    bannerPaths: [
+      PATHS.login,
+      PATHS.dashboard,
+      PATHS.dashboardCalculator,
+      PATHS.calcularPago,
+      PATHS.comprobantePago,
+      PATHS.comprobanteServicios,
+      PATHS.sedes,
+    ],
   },
 };
 
-/** `/sedes/` and `/sedes.html` (legacy URL) are the same page as `/sedes`. */
+/**
+ * `/admin/sedes/` is the same page as `/admin/sedes`, and a URL from before SPEC 04 (`/login`, `/vouchers.html`...)
+ * is the page it redirects to, so the right manifest is linked before the redirect runs.
+ */
 function normalizePath(pathname) {
-  const path = pathname.replace(/\.html$/, '').replace(/\/+$/, '');
-  return path === '' ? '/' : path;
+  const trimmed = pathname.replace(/\.html$/, '').replace(/\/+$/, '');
+  const path = trimmed === '' ? '/' : trimmed;
+  return MOVED_PAGES[path] ?? path;
 }
 
-/** `'admin'` for `/login` and every admin route; `'inquilinos'` for any other path. */
+/** `'admin'` for every page under `/admin`; `'inquilinos'` for any other path. */
 export function appForPath(pathname) {
-  return PWA_APPS.admin.bannerPaths.includes(normalizePath(pathname)) ? 'admin' : 'inquilinos';
+  const path = normalizePath(pathname);
+  return path === ADMIN_SCOPE || path.startsWith(`${ADMIN_SCOPE}/`) ? 'admin' : 'inquilinos';
 }
 
 /** The app whose install banner belongs on this path, or `null` when no banner goes there. */

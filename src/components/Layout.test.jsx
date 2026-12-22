@@ -11,12 +11,12 @@ import { ADMIN_LINKS, HOME_LINKS } from './navLinks';
 // The bell polls the same endpoints these tests mock; it has its own tests (NotificationBell.test.jsx).
 vi.mock('./NotificationBell', () => ({ default: () => null }));
 
-const wrap = (ui, path = '/dashboard') =>
+const wrap = (ui, path = '/admin/dashboard') =>
   render(
     <AuthProvider>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
-          <Route path="/login" element={<p>login page</p>} />
+          <Route path="/admin/login" element={<p>login page</p>} />
           <Route path="*" element={ui} />
         </Routes>
       </MemoryRouter>
@@ -35,7 +35,7 @@ describe('PublicHeader', () => {
     expect(container.querySelector('header.header .container .nav h1.logo').textContent).toBe('Hostal Mayelewoo');
     const links = [...container.querySelectorAll('nav.nav-menu a.nav-link')];
     expect(links.map((a) => a.textContent)).toEqual(['Inicio', 'Medidores', 'Vouchers']);
-    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/#inicio', '/calculator-medidor', '/vouchers']);
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/#inicio', '/app/medidores', '/app/vouchers']);
   });
 
   it('renders the logo-only variant', () => {
@@ -53,12 +53,12 @@ describe('AdminHeader', () => {
     const links = [...container.querySelectorAll('nav.nav-menu a.nav-link')];
     expect(links.map((a) => a.textContent)).toEqual(['Comprobantes', 'Servicios', 'Medidor', 'Alquiler', 'Calcular Pago', 'Sedes']);
     expect(links.map((a) => a.getAttribute('href'))).toEqual([
-      '/dashboard',
-      '/comprobante-servicios',
-      '/dashboard-calculator',
-      '/comprobante-pago',
-      '/calcular-pago',
-      '/sedes',
+      '/admin/dashboard',
+      '/admin/comprobante-servicios',
+      '/admin/dashboard-calculator',
+      '/admin/comprobante-pago',
+      '/admin/calcular-pago',
+      '/admin/sedes',
     ]);
     expect(ADMIN_LINKS.map((l) => l.to)).toEqual(links.map((a) => a.getAttribute('href')));
     expect(container.querySelector('.nav.nav-centered')).not.toBeNull();
@@ -66,7 +66,7 @@ describe('AdminHeader', () => {
   });
 
   it('marks the link of the current page', () => {
-    const { container } = wrap(<AdminHeader />, '/comprobante-pago');
+    const { container } = wrap(<AdminHeader />, '/admin/comprobante-pago');
     const current = [...container.querySelectorAll('nav.nav-menu a.nav-link[aria-current="page"]')];
     expect(current.map((a) => a.textContent)).toEqual(['Alquiler']);
   });

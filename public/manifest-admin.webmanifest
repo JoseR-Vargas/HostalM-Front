@@ -1,10 +1,10 @@
 {
-  "id": "/dashboard",
+  "id": "/admin/dashboard",
   "name": "Mayelewoo Admin",
   "short_name": "MW Admin",
   "description": "Panel de administración del Hostal Mayelewoo.",
-  "start_url": "/dashboard",
-  "scope": "/",
+  "start_url": "/admin/dashboard",
+  "scope": "/admin",
   "display": "standalone",
   "theme_color": "#152751",
   "background_color": "#ffffff",

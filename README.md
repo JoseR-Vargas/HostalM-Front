@@ -42,7 +42,7 @@ En `localhost` la app apunta al backend local `http://localhost:3000`.
 |---|---|
 | `src/app` | `App` y la tabla de rutas (`routes.jsx`) |
 | `src/pages` | Una página por ruta (`Home`, `Login`, `Vouchers`, `Dashboard`, ...) |
-| `src/components` | Primitivos de UI (`ui.jsx`), headers público/admin, `Footer`, `Modal`, tablas, `FileUpload` (selector de fotos de `/vouchers`, plugin Preline + Dropzone cargado bajo demanda), `SelectField` y `DatePickerField` (período y fecha de los comprobantes, plugins Preline Advanced Select / Datepicker cargados bajo demanda, con el control nativo como fallback), plantilla de comprobantes |
+| `src/components` | Primitivos de UI (`ui.jsx`), headers público/admin, `Footer`, `Modal`, tablas, `FileUpload` (selector de fotos de `/app/vouchers`, plugin Preline + Dropzone cargado bajo demanda), `SelectField` y `DatePickerField` (período y fecha de los comprobantes, plugins Preline Advanced Select / Datepicker cargados bajo demanda, con el control nativo como fallback), plantilla de comprobantes |
 | `src/lib` | Lógica sin UI: configuración de API, dinero, mediciones, validaciones, PDF |
 | `src/auth` | Contexto de sesión, `ProtectedRoute`, login contra el backend y dónde se guarda el token (`tokenStorage.js`) |
 | `src/pwa` | Las dos apps instalables: qué app corresponde a cada ruta, el `<head>` del manifest, el aviso de instalación y el registro del service worker |
@@ -53,23 +53,26 @@ En `localhost` la app apunta al backend local `http://localhost:3000`.
 
 ## Rutas
 
+Las páginas de inquilinos viven bajo `/app` y las del admin bajo `/admin`, para que las dos apps instalables no se pisen (ver «PWA»). Todas las rutas están en [`src/app/paths.js`](src/app/paths.js).
+
 | Ruta | Página | Acceso |
 |---|---|---|
 | `/` | Inicio (landing y formulario de contacto). Dentro de la app instalada redirige a `/app` | Público |
 | `/app` | Inicio de la app de inquilinos: «Medidores» y «Vouchers» | Público |
-| `/login` | Acceso administrador | Público |
-| `/vouchers` | Envío de vouchers de pago | Público |
-| `/calculator-medidor` | Calculadora de medidor de luz | Público |
-| `/dashboard` | Vouchers recibidos | Admin |
-| `/dashboard-calculator` | Registros de medidores | Admin |
-| `/calcular-pago` | Calculadora de pago de electricidad | Admin |
-| `/comprobante-pago` | Comprobante de alquiler (PDF, opcionalmente enviado por email) | Admin |
-| `/comprobante-servicios` | Comprobante de servicios (PDF, opcionalmente enviado por email) | Admin |
+| `/app/vouchers` | Envío de vouchers de pago | Público |
+| `/app/medidores` | Calculadora de medidor de luz | Público |
+| `/admin/login` | Acceso administrador | Público |
+| `/admin/dashboard` | Vouchers recibidos | Admin |
+| `/admin/dashboard-calculator` | Registros de medidores | Admin |
+| `/admin/calcular-pago` | Calculadora de pago de electricidad | Admin |
+| `/admin/comprobante-pago` | Comprobante de alquiler (PDF, opcionalmente enviado por email) | Admin |
+| `/admin/comprobante-servicios` | Comprobante de servicios (PDF, opcionalmente enviado por email) | Admin |
+| `/admin/sedes` | Sedes, unidades e inquilinos | Admin |
 
-- **URLs antiguas:** `/index.html` y `/<ruta>.html` (por ejemplo `/dashboard.html`) redirigen a la ruta nueva conservando `?query` y `#hash`.
+- **URLs antiguas:** las rutas anteriores a la SPEC 04 (`/vouchers`, `/calculator-medidor`, `/login`, `/dashboard`, `/sedes`...), sus variantes `.html` y `/index.html` redirigen a la ruta nueva conservando `?query` y `#hash`. Los links que ya se mandaron a los inquilinos siguen funcionando.
 - **Páginas eliminadas:** `/contadores-luz` y `/dashboard-luz` (con o sin `.html`) eran páginas huérfanas; redirigen a `/`.
 - Cualquier ruta desconocida redirige a `/`.
-- Las rutas Admin requieren sesión; sin token redirigen a `/login`.
+- Las rutas Admin requieren sesión; sin token redirigen a `/admin/login`.
 - **Comprobantes por email:** los dos formularios de comprobante tienen «Correo destinatario» y «Correo destinatario 2 (opcional)». El PDF siempre se descarga; si hay al menos un correo, ese mismo PDF se envía a `POST /api/comprobantes/enviar` con el token del admin (ver la spec `specs/01-envio-comprobantes-por-email.md` del backend). Si el envío falla, la descarga ya ocurrió y se muestra un aviso.
 
 ## Configuración de la API
@@ -100,18 +103,19 @@ Orden de prioridad (de mayor a menor):
 
 El sitio se instala como dos apps (spec `specs/04-pwa-inquilinos-y-admin.md` del backend):
 
-| App | Abre en | Manifest | Ícono |
-|---|---|---|---|
-| «Hostal Mayelewoo» (inquilinos) | `/app` | `public/manifest-inquilinos.webmanifest` | `public/icons/inquilinos-*.png` |
-| «Mayelewoo Admin» | `/dashboard` (sin sesión, `/login`) | `public/manifest-admin.webmanifest` | `public/icons/admin-*.png` |
+| App | Abre en | Alcance (`scope`) | Manifest | Ícono |
+|---|---|---|---|---|
+| «Hostal Mayelewoo» (inquilinos) | `/app` | `/app` | `public/manifest-inquilinos.webmanifest` | `public/icons/inquilinos-*.png` |
+| «Mayelewoo Admin» | `/admin/dashboard` (sin sesión, `/admin/login`) | `/admin` | `public/manifest-admin.webmanifest` | `public/icons/admin-*.png` |
 
-- **Qué manifest usa cada página:** `/login` y las rutas Admin enlazan el del admin; todas las demás, el de inquilinos (`src/pwa/pwaApps.js`). Se elige antes del primer render y en cada cambio de ruta, junto con el `apple-touch-icon` y el `apple-mobile-web-app-title` que usa iOS.
-- **Instalar en Android:** abrir el sitio en Chrome. En `/`, `/app`, `/vouchers` y `/calculator-medidor` aparece abajo el aviso de la app de inquilinos; en `/login` y en las páginas del admin, el de la app del admin. «Instalar» abre el diálogo de Chrome (también sirve el menú ⋮ → «Instalar app»).
-- **Instalar en iPhone:** abrir la página en Safari, tocar Compartir y después «Agregar a inicio». Para la app de inquilinos, hacerlo desde `/app`; para la del admin, desde `/login`. El aviso explica estos pasos, porque iOS no permite instalar desde un botón.
+- **Los alcances no se pisan:** Chrome en Android no ofrece instalar una página que ya pertenece a una app instalada. Si las dos apps tuvieran alcance `/`, con la de inquilinos instalada no se podría instalar la del admin (y al revés). Por eso cada app tiene su prefijo, y un test (`src/pwa/pwaApps.test.js`) comprueba que no se superpongan.
+- **Qué manifest usa cada página:** las rutas bajo `/admin` enlazan el del admin; todas las demás, el de inquilinos (`src/pwa/pwaApps.js`). Se elige antes del primer render y en cada cambio de ruta, junto con el `apple-touch-icon` y el `apple-mobile-web-app-title` que usa iOS.
+- **Instalar en Android:** abrir el sitio en Chrome. En `/`, `/app`, `/app/vouchers` y `/app/medidores` aparece abajo el aviso de la app de inquilinos; en `/admin/login` y en las páginas del admin, el de la app del admin. «Instalar» abre el diálogo de Chrome (también sirve el menú ⋮ → «Instalar app»).
+- **Instalar en iPhone:** abrir la página en Safari, tocar Compartir y después «Agregar a inicio». Para la app de inquilinos, hacerlo desde `/app`; para la del admin, desde `/admin/login`. El aviso explica estos pasos, porque iOS no permite instalar desde un botón.
 - **Cuándo sale el aviso:** nunca dentro de la app instalada. «Ahora no» (o cancelar el diálogo de Chrome) lo oculta 7 días para esa app (clave `mayelewoo_pwa_dismissed_inquilinos` / `mayelewoo_pwa_dismissed_admin` en `localStorage`). En Android, si se desinstala la app, Chrome la vuelve a ofrecer y el aviso vuelve a salir. En computadoras de escritorio (aunque Chrome ofrezca instalar) y en navegadores que no pueden instalar (Firefox en Android) no sale.
 - **Sin conexión:** `public/sw.js` guarda solo `/offline.html` y los íconos. Las páginas se piden siempre a la red; si falla, se muestra «Sin conexión» con «Reintentar». El código y la API nunca se guardan en caché, así un deploy nuevo se ve enseguida. `netlify.toml` y `vercel.json` sirven `/sw.js` con `Cache-Control: no-cache`.
 - **Reemplazar los íconos:** son placeholders generados desde `public/icons/icon-inquilinos.svg` y `public/icons/icon-admin.svg`. Para usar el logo real, reemplazar los PNG con los mismos nombres y tamaños (192×192, 512×512, `maskable` 512×512 con el contenido dentro del 80 % central, y `apple-180` de 180×180). No hace falta tocar código.
-- **Probar en local:** el service worker solo se registra en el build de producción. `npm run build && npm run preview`, abrir Chrome DevTools → Application → Manifest (en `/app` y en `/login`) y → Service workers; con «Offline» activado, recargar muestra «Sin conexión». Para ver el aviso de iPhone en escritorio, usar la emulación de dispositivo de DevTools con un iPhone.
+- **Probar en local:** el service worker solo se registra en el build de producción. `npm run build && npm run preview`, abrir Chrome DevTools → Application → Manifest (en `/app` y en `/admin/login`) y → Service workers; con «Offline» activado, recargar muestra «Sin conexión». Para ver el aviso de iPhone en escritorio, usar la emulación de dispositivo de DevTools con un iPhone.
 
 ## Deploy (Netlify)
 

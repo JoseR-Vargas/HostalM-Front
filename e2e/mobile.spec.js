@@ -111,9 +111,9 @@ async function exerciseReceiptPickers(page) {
 
 const PAGES = [
   { path: '/', buttons: ['.hero .cta-button', '.submit-button', '.nav-link'] },
-  { path: '/login', buttons: ['#loginBtn', '.nav-link'] },
+  { path: '/admin/login', buttons: ['#loginBtn', '.nav-link'] },
   {
-    path: '/vouchers',
+    path: '/app/vouchers',
     buttons: ['#submitBtn', '.nav-link'],
     // With previews on screen (one with a very long name): the drop zone and every trash button stay reachable.
     run: async (page) => {
@@ -134,21 +134,21 @@ const PAGES = [
     },
     extraButtons: ['#fotos', '[data-hs-file-upload-remove]'],
   },
-  { path: '/calculator-medidor', buttons: ['#submitBtn', '.upload-btn'] },
+  { path: '/app/medidores', buttons: ['#submitBtn', '.upload-btn'] },
   {
-    path: '/dashboard',
+    path: '/admin/dashboard',
     admin: true,
     buttons: ['.logout-btn', '#prevMonth', '#nextMonth', '.nav-link'],
     prepare: (mock) => mock.on('GET', '/api/vouchers', { json: { success: true, data: VOUCHERS } }),
   },
   {
-    path: '/dashboard-calculator',
+    path: '/admin/dashboard-calculator',
     admin: true,
     buttons: ['.logout-btn', '#prevMonth', '#nextMonth', '.nav-link'],
     prepare: (mock) => mock.on('GET', '/api/calculos-medidor', { json: { success: true, data: CALCULOS } }),
   },
   {
-    path: '/calcular-pago',
+    path: '/admin/calcular-pago',
     admin: true,
     buttons: ['.logout-btn', '#btnCalcularPrecio', '.nav-link'],
     prepare: (mock) => mock.on('GET', '/api/calculos-medidor', { json: { success: true, data: CALCULOS } }),
@@ -167,7 +167,7 @@ const PAGES = [
     ],
   },
   {
-    path: '/comprobante-pago',
+    path: '/admin/comprobante-pago',
     admin: true,
     buttons: ['.logout-btn', '#btnGenerar', '.nav-link'],
     run: exerciseReceiptPickers,
@@ -175,7 +175,7 @@ const PAGES = [
     extraButtons: ['#periodoToggle', '#fechaRecibo'],
   },
   {
-    path: '/comprobante-servicios',
+    path: '/admin/comprobante-servicios',
     admin: true,
     buttons: ['.logout-btn', '#btnGenerar', '.nav-link'],
     run: exerciseReceiptPickers,

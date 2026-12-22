@@ -6,7 +6,7 @@ const IPHONE_UA =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
 const ANDROID_UA =
   'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36';
-const TENANT_PATHS = ['/', '/app', '/vouchers', '/calculator-medidor'];
+const TENANT_PATHS = ['/', '/app', '/app/vouchers', '/app/medidores'];
 const TENANT_PROMPT = 'Instalá Hostal Mayelewoo en tu celular para cargar medidores y vouchers sin buscar el link.';
 const TENANT_IOS = 'Para instalar Hostal Mayelewoo, tocá Compartir y después “Agregar a inicio”.';
 const ADMIN_PROMPT = 'Instalá Mayelewoo Admin para entrar al panel desde el celular.';
@@ -43,7 +43,7 @@ async function emulateInstalledApp(context) {
 }
 
 test.describe('manifest per route', () => {
-  for (const path of ['/app', '/vouchers', '/calculator-medidor']) {
+  for (const path of ['/app', '/app/vouchers', '/app/medidores']) {
     test(`${path} links the tenant app`, async ({ page }) => {
       await page.goto(path);
       await expect.poll(() => manifestHref(page)).toBe('/manifest-inquilinos.webmanifest');
@@ -52,8 +52,8 @@ test.describe('manifest per route', () => {
     });
   }
 
-  test('/login links the admin app', async ({ page }) => {
-    await page.goto('/login');
+  test('/admin/login links the admin app', async ({ page }) => {
+    await page.goto('/admin/login');
     await expect.poll(() => manifestHref(page)).toBe('/manifest-admin.webmanifest');
     await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute('href', '/icons/admin-apple-180.png');
     await expect(page.locator('meta[name="apple-mobile-web-app-title"]')).toHaveAttribute('content', 'MW Admin');
@@ -61,15 +61,15 @@ test.describe('manifest per route', () => {
 
   test('an admin page links the admin app', async ({ page, signIn }) => {
     await signIn();
-    await page.goto('/sedes');
+    await page.goto('/admin/sedes');
     await expect.poll(() => manifestHref(page)).toBe('/manifest-admin.webmanifest');
   });
 
   test('both manifests are served and name their app', async ({ request }) => {
     const tenant = await (await request.get('/manifest-inquilinos.webmanifest')).json();
     const admin = await (await request.get('/manifest-admin.webmanifest')).json();
-    expect(tenant).toMatchObject({ id: '/app', name: 'Hostal Mayelewoo', start_url: '/app', display: 'standalone' });
-    expect(admin).toMatchObject({ id: '/dashboard', name: 'Mayelewoo Admin', start_url: '/dashboard', display: 'standalone' });
+    expect(tenant).toMatchObject({ id: '/app', name: 'Hostal Mayelewoo', start_url: '/app', scope: '/app', display: 'standalone' });
+    expect(admin).toMatchObject({ id: '/admin/dashboard', name: 'Mayelewoo Admin', start_url: '/admin/dashboard', scope: '/admin', display: 'standalone' });
   });
 });
 
@@ -77,16 +77,16 @@ test.describe('tenant start screen', () => {
   test('/app shows Medidores and Vouchers and they open their pages', async ({ page }) => {
     await page.goto('/app');
     await page.getByRole('link', { name: /Medidores/ }).click();
-    await expect(page).toHaveURL(/\/calculator-medidor$/);
+    await expect(page).toHaveURL(/\/app\/medidores$/);
     await page.goto('/app');
     await page.getByRole('link', { name: /Vouchers/ }).click();
-    await expect(page).toHaveURL(/\/vouchers$/);
+    await expect(page).toHaveURL(/\/app\/vouchers$/);
   });
 });
 
 test.describe('install banner on desktop', () => {
   test('desktop Chrome gets no banner even when it offers to install', async ({ page }) => {
-    for (const path of ['/app', '/login']) {
+    for (const path of ['/app', '/admin/login']) {
       await page.goto(path);
       await fireInstallPrompt(page);
       await expect(page.locator('header').first()).toBeVisible();
@@ -110,7 +110,7 @@ test.describe('install banner on Android (beforeinstallprompt)', () => {
   }
 
   test('offers the admin app on /login and an admin page', async ({ page, signIn }) => {
-    await page.goto('/login');
+    await page.goto('/admin/login');
     await fireInstallPrompt(page);
     await expect(banner(page)).toContainText(ADMIN_PROMPT);
 
@@ -122,7 +122,7 @@ test.describe('install banner on Android (beforeinstallprompt)', () => {
   });
 
   test('«Instalar» opens the native dialog and the banner goes away', async ({ page }) => {
-    await page.goto('/vouchers');
+    await page.goto('/app/vouchers');
     await fireInstallPrompt(page, 'accepted');
     await banner(page).getByRole('button', { name: 'Instalar' }).click();
     await expect(banner(page)).toHaveCount(0);
@@ -130,7 +130,7 @@ test.describe('install banner on Android (beforeinstallprompt)', () => {
   });
 
   test('cancelling the native dialog counts as «Ahora no»', async ({ page }) => {
-    await page.goto('/vouchers');
+    await page.goto('/app/vouchers');
     await fireInstallPrompt(page, 'dismissed');
     await banner(page).getByRole('button', { name: 'Instalar' }).click();
     await expect(banner(page)).toHaveCount(0);
@@ -153,12 +153,12 @@ test.describe('install banner on iPhone', () => {
   }
 
   test('explains the admin app on /login', async ({ page }) => {
-    await page.goto('/login');
+    await page.goto('/admin/login');
     await expect(banner(page)).toContainText(ADMIN_IOS);
   });
 
   test('«Ahora no» hides it for 7 days, and it is back on day 8', async ({ page, context }) => {
-    await page.goto('/vouchers');
+    await page.goto('/app/vouchers');
     await banner(page).getByRole('button', { name: 'Ahora no' }).click();
     await expect(banner(page)).toHaveCount(0);
 
@@ -195,7 +195,7 @@ test.describe('inside the installed app', () => {
 
   test('shows no banner', async ({ page, context }) => {
     await emulateInstalledApp(context);
-    for (const path of ['/app', '/vouchers', '/login']) {
+    for (const path of ['/app', '/app/vouchers', '/admin/login']) {
       await page.goto(path);
       await expect(page.locator('header').first()).toBeVisible();
       await expect(banner(page)).toHaveCount(0);

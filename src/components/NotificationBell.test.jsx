@@ -111,11 +111,11 @@ describe('NotificationBell', () => {
 
     const voucherItem = byTitle('Nuevo voucher');
     expect(voucherItem.textContent).toContain('Ana Pérez cargó un comprobante de la habitación 4 por $150.000.');
-    expect(voucherItem.getAttribute('href')).toBe('/dashboard');
+    expect(voucherItem.getAttribute('href')).toBe('/admin/dashboard');
 
     const meterItem = byTitle('Nueva medición de luz');
     expect(meterItem.textContent).toContain('Beto Gómez registró la medición de Apto 2: 60.5 kWh de consumo.');
-    expect(meterItem.getAttribute('href')).toBe('/dashboard-calculator');
+    expect(meterItem.getAttribute('href')).toBe('/admin/dashboard-calculator');
   });
 
   it('shows an empty state when there is nothing to read', async () => {

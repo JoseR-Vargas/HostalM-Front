@@ -14,7 +14,7 @@ function fireInstallPrompt(outcome = 'accepted') {
 }
 
 beforeEach(() => {
-  window.history.replaceState(null, '', '/vouchers');
+  window.history.replaceState(null, '', '/app/vouchers');
   resetInstallPrompt();
 });
 afterEach(cleanup);

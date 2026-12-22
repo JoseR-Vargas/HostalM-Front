@@ -4,7 +4,7 @@
   "short_name": "Mayelewoo",
   "description": "Carga de medidores y vouchers para inquilinos del Hostal Mayelewoo.",
   "start_url": "/app",
-  "scope": "/",
+  "scope": "/app",
   "display": "standalone",
   "theme_color": "#152751",
   "background_color": "#ffffff",

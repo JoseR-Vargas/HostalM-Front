@@ -37,7 +37,7 @@ const panel = (page) => page.locator('#notificationPanel');
 async function openDashboard(page, mock) {
   mock.on('GET', '/api/vouchers', { json: { success: true, data: [OLD_VOUCHER] } });
   mock.on('GET', '/api/calculos-medidor', { json: { success: true, data: [] } });
-  await page.goto('/dashboard');
+  await page.goto('/admin/dashboard');
   await page.locator('.notification-bell[data-ready="true"]').waitFor();
 }
 
@@ -91,7 +91,7 @@ test.describe('admin notifications (bell)', () => {
     await bell(page).click();
     await panel(page).getByRole('link', { name: /Nueva medición de luz/ }).click();
 
-    await expect(page).toHaveURL(/\/dashboard-calculator$/);
+    await expect(page).toHaveURL(/\/admin\/dashboard-calculator$/);
     await expect(panel(page)).toHaveCount(0);
     await expect(badge(page)).toHaveText('1');
   });

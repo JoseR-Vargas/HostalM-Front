@@ -22,7 +22,7 @@ const PROPERTY = 'Humberto Primo 3070 Habitación 4';
 const RECEIPTS = [
   {
     name: 'rent receipt (comprobante de pago)',
-    path: '/comprobante-pago',
+    path: '/admin/comprobante-pago',
     idleLabel: 'Enviar y Descargar PDF',
     tipo: 'pago',
     amounts: { monto: '200.000,50' },
@@ -38,7 +38,7 @@ const RECEIPTS = [
   },
   {
     name: 'services receipt (comprobante de servicios)',
-    path: '/comprobante-servicios',
+    path: '/admin/comprobante-servicios',
     idleLabel: 'Generar Comprobante de Servicios',
     tipo: 'servicios',
     amounts: { montoAgua: '5.000', montoLuz: '8.000,50' },
