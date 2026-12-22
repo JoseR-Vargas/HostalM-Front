@@ -49,7 +49,7 @@ const monthLabel = (page) => page.locator('#currentMonthLabel');
 
 async function openDashboard(page, mock, vouchers = VOUCHERS) {
   mock.on('GET', '/api/vouchers', { json: { success: true, data: vouchers } });
-  await page.goto('/dashboard');
+  await page.goto('/admin/dashboard');
   await expect(monthLabel(page)).toHaveText(CURRENT_MONTH_LABEL);
 }
 
@@ -181,7 +181,7 @@ test.describe('admin dashboard (vouchers)', () => {
         [{ nombre: '[TEST] Offline', apellido: 'Guardado', hab: 'Hab 7', timestamp: dayOfMonth(14) }],
       );
       mock.on('GET', '/api/vouchers', response);
-      await page.goto('/dashboard');
+      await page.goto('/admin/dashboard');
 
       await expect(page.locator('#vouchersLoadError')).toHaveText('No se pudieron cargar los comprobantes.');
       await expect(page.locator('#voucherTable')).toHaveCount(0);

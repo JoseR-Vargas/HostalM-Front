@@ -117,7 +117,7 @@ describe('ProtectedRoute', () => {
       <AuthProvider>
         <MemoryRouter initialEntries={['/secret']}>
           <Routes>
-            <Route path="/login" element={<p>login page</p>} />
+            <Route path="/admin/login" element={<p>login page</p>} />
             <Route element={<ProtectedRoute />}>
               <Route path="/secret" element={<p>secret page</p>} />
             </Route>

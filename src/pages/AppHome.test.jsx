@@ -19,8 +19,8 @@ describe('AppHome', () => {
     const nav = screen.getByRole('navigation', { name: 'Secciones para inquilinos' });
     const links = [...nav.querySelectorAll('a')].map((a) => [a.querySelector('span').textContent, a.getAttribute('href')]);
     expect(links).toEqual([
-      ['Medidores', '/calculator-medidor'],
-      ['Vouchers', '/vouchers'],
+      ['Medidores', '/app/medidores'],
+      ['Vouchers', '/app/vouchers'],
     ]);
   });
 

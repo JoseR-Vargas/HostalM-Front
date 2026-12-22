@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Navigate } from 'react-router-dom';
+import { PATHS } from '../app/paths';
 import { useAuth } from '../auth/useAuth';
 import PublicHeader from '../components/PublicHeader';
 import { Banner, Button, Field, Spinner } from '../components/ui';
@@ -25,7 +26,7 @@ export default function Login() {
   }, [isAuthenticated, prewarm]);
 
   if (isAuthenticated) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to={PATHS.dashboard} replace />;
   }
 
   const handleSubmit = async (event) => {

@@ -64,13 +64,13 @@ export const test = base.extend({
 
 /** Pages that need a session: used by the guard and mobile specs. */
 export const ADMIN_PAGES = [
-  '/dashboard',
-  '/dashboard-calculator',
-  '/calcular-pago',
-  '/comprobante-pago',
-  '/comprobante-servicios',
-  '/sedes',
+  '/admin/dashboard',
+  '/admin/dashboard-calculator',
+  '/admin/calcular-pago',
+  '/admin/comprobante-pago',
+  '/admin/comprobante-servicios',
+  '/admin/sedes',
 ];
 
-export const PUBLIC_PAGES = ['/', '/login', '/vouchers', '/calculator-medidor'];
+export const PUBLIC_PAGES = ['/', '/admin/login', '/app/vouchers', '/app/medidores'];
 

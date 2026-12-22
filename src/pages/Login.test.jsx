@@ -11,10 +11,10 @@ const json = (body, status = 200) =>
 const renderLogin = () =>
   render(
     <AuthProvider>
-      <MemoryRouter initialEntries={['/login']}>
+      <MemoryRouter initialEntries={['/admin/login']}>
         <Routes>
-          <Route path="/login" element={<Login />} />
-          <Route path="/dashboard" element={<p>dashboard page</p>} />
+          <Route path="/admin/login" element={<Login />} />
+          <Route path="/admin/dashboard" element={<p>dashboard page</p>} />
         </Routes>
       </MemoryRouter>
     </AuthProvider>,

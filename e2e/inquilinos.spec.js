@@ -57,7 +57,7 @@ test.describe('tenants in /sedes', () => {
   test('the admin loads, edits and releases a tenant', async ({ page, mock, signIn }) => {
     installApi(mock);
     await signIn();
-    await page.goto('/sedes');
+    await page.goto('/admin/sedes');
 
     const row = (label) => page.locator('li').filter({ hasText: label });
     await expect(row('Habitación 4')).toContainText('Jennifer Martínez · DNI 12.345.678');
@@ -111,8 +111,8 @@ test.describe('tenants in /sedes', () => {
 });
 
 for (const { name, path } of [
-  { name: 'Alquiler', path: '/comprobante-pago' },
-  { name: 'Servicios', path: '/comprobante-servicios' },
+  { name: 'Alquiler', path: '/admin/comprobante-pago' },
+  { name: 'Servicios', path: '/admin/comprobante-servicios' },
 ]) {
   test.describe(`${name} receipt tenant comboboxes`, () => {
     const option = (page, label) => page.getByRole('option', { name: label, exact: true });

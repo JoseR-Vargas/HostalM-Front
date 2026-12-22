@@ -34,7 +34,7 @@ const pendingVouchers = (page) => page.evaluate(() => JSON.parse(localStorage.ge
 
 test.describe('vouchers (public upload)', () => {
   test('renders the upload form', async ({ page }) => {
-    await page.goto('/vouchers');
+    await page.goto('/app/vouchers');
 
     await expect(page.locator('.section-title')).toHaveText('Carga de Comprobante');
     // The seven text fields; the photo picker is a drop zone whose file input is hidden.
@@ -52,7 +52,7 @@ test.describe('vouchers (public upload)', () => {
   });
 
   test('the photos can be picked with the file chooser opened by the drop zone', async ({ page, mock }) => {
-    await page.goto('/vouchers');
+    await page.goto('/app/vouchers');
     await photoPickerReady(page);
 
     const chooser = page.waitForEvent('filechooser');
@@ -71,7 +71,7 @@ test.describe('vouchers (public upload)', () => {
   });
 
   test('the drop zone opens the file chooser from the keyboard', async ({ page }) => {
-    await page.goto('/vouchers');
+    await page.goto('/app/vouchers');
     await photoPickerReady(page);
 
     await photoTrigger(page).focus();
@@ -81,7 +81,7 @@ test.describe('vouchers (public upload)', () => {
   });
 
   test('files dropped on the drop zone are listed and sent', async ({ page, mock }) => {
-    await page.goto('/vouchers');
+    await page.goto('/app/vouchers');
     await photoPickerReady(page);
 
     const dataTransfer = await page.evaluateHandle((base64) => {
@@ -102,7 +102,7 @@ test.describe('vouchers (public upload)', () => {
   });
 
   test('each selected photo gets a preview card with its name and size', async ({ page }) => {
-    await page.goto('/vouchers');
+    await page.goto('/app/vouchers');
     await selectPhotos(page, [fakePng('comprobante-1.png'), fakePng('comprobante-2.jpeg')]);
 
     await expect(photoPreviews(page)).toHaveCount(2);
@@ -116,7 +116,7 @@ test.describe('vouchers (public upload)', () => {
   });
 
   test('the trash button removes a photo and the POST carries only the remaining ones', async ({ page, mock }) => {
-    await page.goto('/vouchers');
+    await page.goto('/app/vouchers');
     await fillVoucher(page, {}, [fakePng('uno.png'), fakePng('dos.png'), fakePng('tres.png')]);
     await expect(photoPreviews(page)).toHaveCount(3);
 
@@ -135,7 +135,7 @@ test.describe('vouchers (public upload)', () => {
   });
 
   test('removing every photo brings back the "no image attached" validation', async ({ page, mock }) => {
-    await page.goto('/vouchers');
+    await page.goto('/app/vouchers');
     await fillVoucher(page);
     await photoRemoveButtons(page).first().click();
     await expect(photoPreviews(page)).toHaveCount(0);
@@ -146,7 +146,7 @@ test.describe('vouchers (public upload)', () => {
   });
 
   test('a file that is not an image is flagged right away, in its card and in a banner', async ({ page }) => {
-    await page.goto('/vouchers');
+    await page.goto('/app/vouchers');
     await selectPhotos(page, [fakePng('ok.png'), fakeTextFile('notas.txt')]);
 
     await expect(banner(page)).toHaveText('Solo se permiten imágenes');
@@ -156,7 +156,7 @@ test.describe('vouchers (public upload)', () => {
   });
 
   test('the same photo can be selected again after removing it', async ({ page }) => {
-    await page.goto('/vouchers');
+    await page.goto('/app/vouchers');
     await selectPhotos(page, [fakePng('repetida.png')]);
     await photoRemoveButtons(page).click();
     await expect(photoPreviews(page)).toHaveCount(0);
@@ -166,7 +166,7 @@ test.describe('vouchers (public upload)', () => {
   });
 
   test('a valid submit sends the multipart voucher to the vouchers API', async ({ page, mock }) => {
-    await page.goto('/vouchers');
+    await page.goto('/app/vouchers');
     await fillVoucher(page, {}, [fakePng('comprobante-1.png'), fakePng('comprobante-2.png')]);
     await page.locator('#submitBtn').click();
 
@@ -199,7 +199,7 @@ test.describe('vouchers (public upload)', () => {
   });
 
   test('a successful submit clears the form', async ({ page }) => {
-    await page.goto('/vouchers');
+    await page.goto('/app/vouchers');
     await fillVoucher(page);
     await page.locator('#submitBtn').click();
 
@@ -215,7 +215,7 @@ test.describe('vouchers (public upload)', () => {
 
   test('the button shows progress while the upload is in flight', async ({ page, mock }) => {
     mock.on('POST', '/api/vouchers', { delayMs: 600, json: { success: true } });
-    await page.goto('/vouchers');
+    await page.goto('/app/vouchers');
     await fillVoucher(page);
     await page.locator('#submitBtn').click();
 
@@ -226,7 +226,7 @@ test.describe('vouchers (public upload)', () => {
   });
 
   test('numeric inputs drop invalid characters while typing', async ({ page }) => {
-    await page.goto('/vouchers');
+    await page.goto('/app/vouchers');
 
     // Typed key by key: `fill` would be cut by maxlength=4 before the filter runs.
     await page.locator('#ref4').pressSequentially('a1b2c3d4e5');
@@ -277,7 +277,7 @@ test.describe('vouchers (public upload)', () => {
 
   for (const { title, overrides, files, message } of INVALID_CASES) {
     test(`invalid: ${title}`, async ({ page, mock }) => {
-      await page.goto('/vouchers');
+      await page.goto('/app/vouchers');
       await fillVoucher(page, overrides, files);
       await page.locator('#submitBtn').click();
 
@@ -291,7 +291,7 @@ test.describe('vouchers (public upload)', () => {
   }
 
   test('a new banner replaces the previous one', async ({ page }) => {
-    await page.goto('/vouchers');
+    await page.goto('/app/vouchers');
     await fillVoucher(page, { nombre: '' });
     await page.locator('#submitBtn').click();
     await expect(banner(page)).toHaveText('El nombre es requerido');
@@ -316,7 +316,7 @@ test.describe('vouchers (public upload)', () => {
   for (const { title, response } of SERVER_FAILURES) {
     test(`${title} shows an error banner, keeps the form and stores nothing locally`, async ({ page, mock }) => {
       mock.on('POST', '/api/vouchers', response);
-      await page.goto('/vouchers');
+      await page.goto('/app/vouchers');
       const data = await fillVoucher(page, {}, [fakePng('comprobante-1.png')]);
       await page.locator('#submitBtn').click();
 
@@ -335,7 +335,7 @@ test.describe('vouchers (public upload)', () => {
 
   test('after a failure the user can retry with the same data and it succeeds', async ({ page, mock }) => {
     mock.on('POST', '/api/vouchers', { status: 503, json: {} });
-    await page.goto('/vouchers');
+    await page.goto('/app/vouchers');
     await fillVoucher(page);
     await page.locator('#submitBtn').click();
     await expect(banner(page)).toHaveText(FAILURE_MESSAGE);

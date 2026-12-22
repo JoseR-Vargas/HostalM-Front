@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
+import { PATHS } from '../app/paths';
 import { useAuth } from './useAuth';
 
 /**
@@ -19,7 +20,7 @@ export default function ProtectedRoute({ children }) {
   }, [isAuthenticated, prewarm]);
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to={PATHS.login} replace />;
   }
   return children ?? <Outlet />;
 }

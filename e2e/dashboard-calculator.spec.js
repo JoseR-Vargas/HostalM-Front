@@ -51,7 +51,7 @@ const metricValues = (page) => page.locator('#metricsCalculator .metric-value');
 
 async function openPage(page, mock, calculos = CALCULOS) {
   mock.on('GET', '/api/calculos-medidor', { json: { success: true, data: calculos } });
-  await page.goto('/dashboard-calculator');
+  await page.goto('/admin/dashboard-calculator');
   await expect(monthLabel(page)).toHaveText(CURRENT_MONTH_LABEL);
 }
 
@@ -200,7 +200,7 @@ test.describe('admin dashboard (meter calculations)', () => {
       dialogs.push(dialog.message());
       dialog.accept();
     });
-    await page.goto('/dashboard-calculator');
+    await page.goto('/admin/dashboard-calculator');
 
     await expect.poll(() => dialogs).toEqual(['Error al cargar los datos. Por favor, intente nuevamente.']);
     await expect(page.locator('#loadingOverlay')).toBeHidden();
@@ -209,7 +209,7 @@ test.describe('admin dashboard (meter calculations)', () => {
 
   test('the loading overlay covers the page until the data arrives', async ({ page, mock }) => {
     mock.on('GET', '/api/calculos-medidor', { delayMs: 800, json: { success: true, data: CALCULOS } });
-    await page.goto('/dashboard-calculator');
+    await page.goto('/admin/dashboard-calculator');
 
     await expect(page.locator('#loadingOverlay')).toBeVisible();
     await expect(page.locator('#loadingOverlay')).toBeHidden();

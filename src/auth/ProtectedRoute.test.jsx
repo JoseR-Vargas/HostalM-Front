@@ -16,7 +16,7 @@ function renderAt(entry, { strict = false } = {}) {
       <AuthProvider>
         <MemoryRouter initialEntries={[entry]}>
           <Routes>
-            <Route path="/login" element={<p>login page</p>} />
+            <Route path="/admin/login" element={<p>login page</p>} />
             <Route path="/public" element={<p>public page</p>} />
             <Route element={<ProtectedRoute />}>
               <Route path="/a" element={<Link to="/b">go to b</Link>} />

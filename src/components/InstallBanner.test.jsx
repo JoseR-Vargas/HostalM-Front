@@ -59,7 +59,7 @@ afterEach(() => {
 describe('InstallBanner on Android (beforeinstallprompt)', () => {
   beforeEach(() => stubUserAgent(ANDROID_UA));
 
-  it.each(['/', '/app', '/vouchers', '/calculator-medidor'])('offers the tenant app on %s', (path) => {
+  it.each(['/', '/app', '/app/vouchers', '/app/medidores'])('offers the tenant app on %s', (path) => {
     fireInstallPrompt(path);
     renderAt(path);
     expect(screen.getByText(TENANT_PROMPT)).toBeTruthy();
@@ -68,7 +68,7 @@ describe('InstallBanner on Android (beforeinstallprompt)', () => {
     expect(banner().dataset.app).toBe('inquilinos');
   });
 
-  it.each(['/login', '/dashboard', '/sedes'])('offers the admin app on %s, never the tenant one', (path) => {
+  it.each(['/admin/login', '/admin/dashboard', '/admin/sedes'])('offers the admin app on %s, never the tenant one', (path) => {
     fireInstallPrompt(path);
     renderAt(path);
     expect(screen.getByText(ADMIN_PROMPT)).toBeTruthy();
@@ -76,13 +76,13 @@ describe('InstallBanner on Android (beforeinstallprompt)', () => {
   });
 
   it('shows nothing while the browser has not offered to install', () => {
-    renderAt('/vouchers');
+    renderAt('/app/vouchers');
     expect(banner()).toBeNull();
   });
 
   it('«Instalar» opens the native dialog and hides the banner when accepted', async () => {
-    const event = fireInstallPrompt('/vouchers', 'accepted');
-    renderAt('/vouchers');
+    const event = fireInstallPrompt('/app/vouchers', 'accepted');
+    renderAt('/app/vouchers');
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Instalar' }));
     });
@@ -92,8 +92,8 @@ describe('InstallBanner on Android (beforeinstallprompt)', () => {
   });
 
   it('a cancelled native dialog counts as «Ahora no»', async () => {
-    fireInstallPrompt('/vouchers', 'dismissed');
-    renderAt('/vouchers');
+    fireInstallPrompt('/app/vouchers', 'dismissed');
+    renderAt('/app/vouchers');
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Instalar' }));
     });
@@ -102,8 +102,8 @@ describe('InstallBanner on Android (beforeinstallprompt)', () => {
   });
 
   it('hides after appinstalled', () => {
-    fireInstallPrompt('/vouchers');
-    renderAt('/vouchers');
+    fireInstallPrompt('/app/vouchers');
+    renderAt('/app/vouchers');
     act(() => {
       window.dispatchEvent(new Event('appinstalled'));
     });
@@ -112,7 +112,7 @@ describe('InstallBanner on Android (beforeinstallprompt)', () => {
 });
 
 describe('InstallBanner on iPhone', () => {
-  it.each(['/', '/app', '/vouchers', '/calculator-medidor'])('explains Compartir → Agregar a inicio on %s', (path) => {
+  it.each(['/', '/app', '/app/vouchers', '/app/medidores'])('explains Compartir → Agregar a inicio on %s', (path) => {
     stubUserAgent(IPHONE_UA);
     renderAt(path);
     expect(screen.getByText(TENANT_IOS)).toBeTruthy();
@@ -122,13 +122,13 @@ describe('InstallBanner on iPhone', () => {
 
   it('explains the admin app on /login', () => {
     stubUserAgent(IPHONE_UA);
-    renderAt('/login');
+    renderAt('/admin/login');
     expect(screen.getByText(ADMIN_IOS)).toBeTruthy();
   });
 });
 
 describe('InstallBanner hiding rules', () => {
-  it.each(['/login', '/app'])('shows nothing in desktop Chrome even when it offers to install (%s)', (path) => {
+  it.each(['/admin/login', '/app'])('shows nothing in desktop Chrome even when it offers to install (%s)', (path) => {
     stubUserAgent(DESKTOP_UA);
     fireInstallPrompt(path);
     renderAt(path);
@@ -142,14 +142,14 @@ describe('InstallBanner hiding rules', () => {
       window.dispatchEvent(new Event('appinstalled'));
     });
     stubUserAgent(IPHONE_UA);
-    renderAt('/login');
+    renderAt('/admin/login');
     expect(screen.getByText(ADMIN_IOS)).toBeTruthy();
   });
 
   it('never shows inside an installed app', () => {
     stubUserAgent(IPHONE_UA);
     standalone = true;
-    renderAt('/vouchers');
+    renderAt('/app/vouchers');
     expect(banner()).toBeNull();
   });
 
@@ -162,27 +162,27 @@ describe('InstallBanner hiding rules', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-03-15T15:00:00Z'));
     stubUserAgent(IPHONE_UA);
-    renderAt('/vouchers');
+    renderAt('/app/vouchers');
     fireEvent.click(screen.getByRole('button', { name: 'Ahora no' }));
     expect(banner()).toBeNull();
     cleanup();
 
     vi.setSystemTime(new Date('2026-03-22T14:59:59Z'));
-    renderAt('/vouchers');
+    renderAt('/app/vouchers');
     expect(banner()).toBeNull();
     cleanup();
 
     vi.setSystemTime(new Date('2026-03-22T15:00:00Z'));
-    renderAt('/vouchers');
+    renderAt('/app/vouchers');
     expect(screen.getByText(TENANT_IOS)).toBeTruthy();
   });
 
   it('dismissing the tenant app does not hide the admin one', () => {
     stubUserAgent(IPHONE_UA);
-    renderAt('/vouchers');
+    renderAt('/app/vouchers');
     fireEvent.click(screen.getByRole('button', { name: 'Ahora no' }));
     cleanup();
-    renderAt('/login');
+    renderAt('/admin/login');
     expect(screen.getByText(ADMIN_IOS)).toBeTruthy();
   });
 

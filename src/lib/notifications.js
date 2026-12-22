@@ -1,3 +1,4 @@
+import { PATHS } from '../app/paths';
 import { VOUCHER_DATE_FIELDS, getRecordDate } from './dates';
 
 /**
@@ -18,8 +19,8 @@ const CALCULO_DATE_FIELDS = ['createdAt', 'fechaRegistro'];
 
 /** Per kind: what the notification says and where the full record lives. */
 export const NOTIFICATION_KINDS = {
-  voucher: { title: 'Nuevo voucher', label: 'Voucher', path: '/dashboard' },
-  medicion: { title: 'Nueva medición de luz', label: 'Medición de luz', path: '/dashboard-calculator' },
+  voucher: { title: 'Nuevo voucher', label: 'Voucher', path: PATHS.dashboard },
+  medicion: { title: 'Nueva medición de luz', label: 'Medición de luz', path: PATHS.dashboardCalculator },
 };
 
 export const emptyState = () => ({ known: {}, notifications: [] });
