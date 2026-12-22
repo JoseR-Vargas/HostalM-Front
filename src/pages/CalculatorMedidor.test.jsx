@@ -62,6 +62,13 @@ describe('CalculatorMedidor', () => {
     expect(container.querySelector('#resultModal').classList.contains('show')).toBe(false);
   });
 
+  it('inside the installed tenant app, «Inicio» opens the tenant start screen', () => {
+    vi.stubGlobal('matchMedia', (query) => ({ matches: query === '(display-mode: standalone)' }));
+    const { container } = renderPage();
+    const links = [...container.querySelectorAll('header.header nav.nav-menu a.nav-link')];
+    expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Inicio', '/app']]);
+  });
+
   it('autofills only the personal data from the last calculation', () => {
     localStorage.setItem(
       'lastCalculation',

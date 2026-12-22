@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { AuthProvider } from '../auth/AuthContext';
@@ -24,7 +24,10 @@ function renderAt(entry) {
 }
 
 beforeEach(() => sessionStorage.clear());
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe('legacy URL redirects', () => {
   it.each([
@@ -58,7 +61,7 @@ describe('legacy URL redirects', () => {
 });
 
 describe('route access', () => {
-  it.each(['/', '/login', '/vouchers', '/calculator-medidor'])('%s is public', (path) => {
+  it.each(['/', '/app', '/login', '/vouchers', '/calculator-medidor'])('%s is public', (path) => {
     expect(renderAt(path)).toBe(path);
   });
 
@@ -74,5 +77,27 @@ describe('route access', () => {
     cleanup();
     sessionStorage.setItem(KEY, 'abc');
     expect(renderAt(path)).toBe(path);
+  });
+});
+
+describe('installed tenant app', () => {
+  const stubStandalone = () =>
+    vi.stubGlobal('matchMedia', (query) => ({ matches: query === '(display-mode: standalone)' }));
+
+  it('opens the tenant start screen instead of the landing page', () => {
+    stubStandalone();
+    expect(renderAt('/')).toBe('/app');
+  });
+
+  it('keeps the tenant pages where they are', () => {
+    stubStandalone();
+    expect(renderAt('/vouchers')).toBe('/vouchers');
+  });
+
+  it('shows the start screen with both tenant sections', () => {
+    stubStandalone();
+    renderAt('/');
+    expect(screen.getByRole('link', { name: /Medidores/ }).getAttribute('href')).toBe('/calculator-medidor');
+    expect(screen.getByRole('link', { name: /Vouchers/ }).getAttribute('href')).toBe('/vouchers');
   });
 });

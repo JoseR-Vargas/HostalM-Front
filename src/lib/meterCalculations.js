@@ -1,6 +1,7 @@
 import { apiFetch } from './apiClient';
 import { buildApiUrl, getApiBase } from './apiConfig';
-import { PRICE_PER_KWH, TOKEN_STORAGE_KEY } from './constants';
+import { getToken } from '../auth/tokenStorage';
+import { PRICE_PER_KWH } from './constants';
 import {
   calculateConsumo,
   calculateMontoTotal,
@@ -116,7 +117,7 @@ export async function submitMeterCalculation(calculation) {
   const response = await apiFetch(buildApiUrl(getApiBase(), '/api/calculos-medidor'), {
     method: 'POST',
     formData: buildFormData(calculation),
-    token: sessionStorage.getItem(TOKEN_STORAGE_KEY),
+    token: getToken(),
   });
 
   if (!response.ok) {

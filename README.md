@@ -44,16 +44,19 @@ En `localhost` la app apunta al backend local `http://localhost:3000`.
 | `src/pages` | Una página por ruta (`Home`, `Login`, `Vouchers`, `Dashboard`, ...) |
 | `src/components` | Primitivos de UI (`ui.jsx`), headers público/admin, `Footer`, `Modal`, tablas, `FileUpload` (selector de fotos de `/vouchers`, plugin Preline + Dropzone cargado bajo demanda), `SelectField` y `DatePickerField` (período y fecha de los comprobantes, plugins Preline Advanced Select / Datepicker cargados bajo demanda, con el control nativo como fallback), plantilla de comprobantes |
 | `src/lib` | Lógica sin UI: configuración de API, dinero, mediciones, validaciones, PDF |
-| `src/auth` | Contexto de sesión, `ProtectedRoute` y login contra el backend |
+| `src/auth` | Contexto de sesión, `ProtectedRoute`, login contra el backend y dónde se guarda el token (`tokenStorage.js`) |
+| `src/pwa` | Las dos apps instalables: qué app corresponde a cada ruta, el `<head>` del manifest, el aviso de instalación y el registro del service worker |
 | `src/index.css` | Único CSS: import de Tailwind, tokens (`@theme`) y variantes; ver [`STYLES_GUIDE.md`](STYLES_GUIDE.md) |
 | `e2e` | Tests Playwright y mocks de la API (`e2e/support`) |
 | `public/img` | Imágenes estáticas |
+| `public/icons`, `public/manifest-*.webmanifest`, `public/sw.js`, `public/offline.html` | Íconos, manifests, service worker y página «Sin conexión» de la PWA |
 
 ## Rutas
 
 | Ruta | Página | Acceso |
 |---|---|---|
-| `/` | Inicio (landing y formulario de contacto) | Público |
+| `/` | Inicio (landing y formulario de contacto). Dentro de la app instalada redirige a `/app` | Público |
+| `/app` | Inicio de la app de inquilinos: «Medidores» y «Vouchers» | Público |
 | `/login` | Acceso administrador | Público |
 | `/vouchers` | Envío de vouchers de pago | Público |
 | `/calculator-medidor` | Calculadora de medidor de luz | Público |
@@ -89,8 +92,26 @@ Orden de prioridad (de mayor a menor):
 ## Autenticación
 
 - Login: `POST {backend principal}/api/auth/login`.
-- El token se guarda en `sessionStorage` bajo la clave `mayelewoo_admin_token` (se pierde al cerrar la pestaña).
+- El token se guarda bajo la clave `mayelewoo_admin_token`: en el navegador, en `sessionStorage` (se pierde al cerrar la pestaña); dentro de la app instalada, en `localStorage`, así la sesión dura hasta que vence el JWT (24 h) o hasta cerrar sesión.
+- Al abrir, un JWT cuyo `exp` ya pasó se descarta y se pide el login de nuevo.
 - `ProtectedRoute` solo comprueba que exista el token; el logout lo elimina. Al entrar a una ruta Admin además llama a `GET /health` una vez (precalienta el backend; sin UI, los errores se ignoran).
+
+## PWA (apps instalables)
+
+El sitio se instala como dos apps (spec `specs/04-pwa-inquilinos-y-admin.md` del backend):
+
+| App | Abre en | Manifest | Ícono |
+|---|---|---|---|
+| «Hostal Mayelewoo» (inquilinos) | `/app` | `public/manifest-inquilinos.webmanifest` | `public/icons/inquilinos-*.png` |
+| «Mayelewoo Admin» | `/dashboard` (sin sesión, `/login`) | `public/manifest-admin.webmanifest` | `public/icons/admin-*.png` |
+
+- **Qué manifest usa cada página:** `/login` y las rutas Admin enlazan el del admin; todas las demás, el de inquilinos (`src/pwa/pwaApps.js`). Se elige antes del primer render y en cada cambio de ruta, junto con el `apple-touch-icon` y el `apple-mobile-web-app-title` que usa iOS.
+- **Instalar en Android:** abrir el sitio en Chrome. En `/`, `/app`, `/vouchers` y `/calculator-medidor` aparece abajo el aviso de la app de inquilinos; en `/login` y en las páginas del admin, el de la app del admin. «Instalar» abre el diálogo de Chrome (también sirve el menú ⋮ → «Instalar app»).
+- **Instalar en iPhone:** abrir la página en Safari, tocar Compartir y después «Agregar a inicio». Para la app de inquilinos, hacerlo desde `/app`; para la del admin, desde `/login`. El aviso explica estos pasos, porque iOS no permite instalar desde un botón.
+- **Cuándo sale el aviso:** nunca dentro de la app instalada. «Ahora no» (o cancelar el diálogo de Chrome) lo oculta 7 días para esa app (clave `mayelewoo_pwa_dismissed_inquilinos` / `mayelewoo_pwa_dismissed_admin` en `localStorage`). En Android, si se desinstala la app, Chrome la vuelve a ofrecer y el aviso vuelve a salir. En computadoras de escritorio (aunque Chrome ofrezca instalar) y en navegadores que no pueden instalar (Firefox en Android) no sale.
+- **Sin conexión:** `public/sw.js` guarda solo `/offline.html` y los íconos. Las páginas se piden siempre a la red; si falla, se muestra «Sin conexión» con «Reintentar». El código y la API nunca se guardan en caché, así un deploy nuevo se ve enseguida. `netlify.toml` y `vercel.json` sirven `/sw.js` con `Cache-Control: no-cache`.
+- **Reemplazar los íconos:** son placeholders generados desde `public/icons/icon-inquilinos.svg` y `public/icons/icon-admin.svg`. Para usar el logo real, reemplazar los PNG con los mismos nombres y tamaños (192×192, 512×512, `maskable` 512×512 con el contenido dentro del 80 % central, y `apple-180` de 180×180). No hace falta tocar código.
+- **Probar en local:** el service worker solo se registra en el build de producción. `npm run build && npm run preview`, abrir Chrome DevTools → Application → Manifest (en `/app` y en `/login`) y → Service workers; con «Offline» activado, recargar muestra «Sin conexión». Para ver el aviso de iPhone en escritorio, usar la emulación de dispositivo de DevTools con un iPhone.
 
 ## Deploy (Netlify)
 
@@ -98,7 +119,7 @@ Orden de prioridad (de mayor a menor):
 |---|---|
 | Build command | `npm run build` |
 | Publish directory | `dist` |
-| Rewrites | `netlify.toml` envía todas las rutas a `/index.html` (SPA) |
+| Rewrites | `netlify.toml` envía todas las rutas a `/index.html` (SPA); los archivos que existen, como `/sw.js` y los manifests, se sirven antes |
 | Variable `VITE_API_URL` | Sin definir (ver arriba) |
 
 `vercel.json` (mismo rewrite SPA) se conserva por si se despliega el frontend en Vercel.

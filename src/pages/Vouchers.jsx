@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import FileUpload from '../components/FileUpload';
 import Footer from '../components/Footer';
 import PublicHeader from '../components/PublicHeader';
-import { VOUCHERS_LINKS } from '../components/navLinks';
+import { VOUCHERS_LINKS, withTenantHome } from '../components/navLinks';
+import { isStandalone } from '../pwa/installState';
 import { Banner, Button, Field, FormCard, FormRow, PageSection } from '../components/ui';
 import { MAX_VOUCHERS_TOTAL_BYTES } from '../lib/constants';
 import { getTotalSize, validateVoucherFiles } from '../lib/files';
@@ -98,7 +99,7 @@ export default function Vouchers() {
 
   return (
     <>
-      <PublicHeader links={VOUCHERS_LINKS} />
+      <PublicHeader links={withTenantHome(VOUCHERS_LINKS, isStandalone())} />
 
       <PageSection title="Carga de Comprobante" subtitle="Completa el formulario para validar tu pago">
         <FormCard as="form" id="voucherForm" encType="multipart/form-data" noValidate onSubmit={handleSubmit}>

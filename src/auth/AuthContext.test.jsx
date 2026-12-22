@@ -11,7 +11,10 @@ const wrapper = ({ children }) => <AuthProvider>{children}</AuthProvider>;
 const loginResponse = (body, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-beforeEach(() => sessionStorage.clear());
+beforeEach(() => {
+  sessionStorage.clear();
+  localStorage.clear();
+});
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -56,6 +59,32 @@ describe('AuthProvider', () => {
       outcome = await result.current.login('a@b.co', 'bad');
     });
     expect(outcome).toEqual({ success: false, message: 'Credenciales incorrectas' });
+    expect(sessionStorage.getItem(KEY)).toBeNull();
+  });
+
+  it('inside the installed app, keeps the session in localStorage across restarts', async () => {
+    vi.stubGlobal('matchMedia', (query) => ({ matches: query === '(display-mode: standalone)' }));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(loginResponse({ success: true, access_token: 'tok' })));
+    const first = renderHook(() => useAuth(), { wrapper });
+    await act(async () => {
+      await first.result.current.login('a@b.co', 'secret1');
+    });
+    expect(localStorage.getItem(KEY)).toBe('tok');
+    expect(sessionStorage.getItem(KEY)).toBeNull();
+    first.unmount();
+
+    // Reopening the app: a fresh provider reads the stored session.
+    const reopened = renderHook(() => useAuth(), { wrapper });
+    expect(reopened.result.current.isAuthenticated).toBe(true);
+    act(() => reopened.result.current.logout());
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it('starts logged out when the stored JWT has expired', () => {
+    const payload = btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) - 60 })).replace(/=+$/, '');
+    sessionStorage.setItem(KEY, `header.${payload}.sig`);
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    expect(result.current.isAuthenticated).toBe(false);
     expect(sessionStorage.getItem(KEY)).toBeNull();
   });
 

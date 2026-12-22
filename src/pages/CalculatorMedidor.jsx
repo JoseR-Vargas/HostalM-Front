@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import Modal, { ModalTitle } from '../components/Modal';
 import PublicHeader from '../components/PublicHeader';
-import { CALCULATOR_LINKS } from '../components/navLinks';
+import { CALCULATOR_LINKS, withTenantHome } from '../components/navLinks';
+import { isStandalone } from '../pwa/installState';
 import { Banner, Button, Field, SectionSubtitle, SectionTitle, cls } from '../components/ui';
 import { validateMeterPhoto } from '../lib/files';
 import {
@@ -250,7 +251,7 @@ export default function CalculatorMedidor() {
 
   return (
     <div className="pt-[120px] tablet:pt-[140px] phone:pt-[170px]">
-      <PublicHeader links={CALCULATOR_LINKS} />
+      <PublicHeader links={withTenantHome(CALCULATOR_LINKS, isStandalone())} />
 
       <main>
         <div className="container">

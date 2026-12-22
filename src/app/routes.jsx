@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import ProtectedRoute from '../auth/ProtectedRoute';
+import AppHome from '../pages/AppHome';
 import CalcularPago from '../pages/CalcularPago';
 import CalculatorMedidor from '../pages/CalculatorMedidor';
 import ComprobantePago from '../pages/ComprobantePago';
@@ -10,8 +11,10 @@ import Home from '../pages/Home';
 import Login from '../pages/Login';
 import Sedes from '../pages/Sedes';
 import Vouchers from '../pages/Vouchers';
+import { isStandalone } from '../pwa/installState';
 
 const PUBLIC_ROUTES = [
+  { path: '/app', element: <AppHome /> },
   { path: '/login', element: <Login /> },
   { path: '/vouchers', element: <Vouchers /> },
   { path: '/calculator-medidor', element: <CalculatorMedidor /> },
@@ -25,6 +28,9 @@ const ADMIN_ROUTES = [
   { path: '/comprobante-servicios', element: <ComprobanteServicios /> },
   { path: '/sedes', element: <Sedes /> },
 ];
+
+/** Paths of the admin pages (the «Mayelewoo Admin» app, SPEC 04). */
+export const ADMIN_PATHS = ADMIN_ROUTES.map(({ path }) => path);
 
 // `/xxx.html` URLs of the static app keep working.
 const LEGACY_PAGE_REDIRECTS = [...PUBLIC_ROUTES, ...ADMIN_ROUTES].map(({ path }) => ({
@@ -41,10 +47,15 @@ function Redirect({ to }) {
   return <Navigate to={{ pathname: to, search, hash }} replace />;
 }
 
+/** Inside the installed tenant app the public landing page is skipped: `/` opens the tenant start screen. */
+function HomeEntry() {
+  return isStandalone() ? <Navigate to="/app" replace /> : <Home />;
+}
+
 export default function AppRoutes() {
   return (
     <Routes>
-      <Route path="/" element={<Home />} />
+      <Route path="/" element={<HomeEntry />} />
       {PUBLIC_ROUTES.map(({ path, element }) => (
         <Route key={path} path={path} element={element} />
       ))}

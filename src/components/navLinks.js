@@ -21,3 +21,12 @@ export const ADMIN_LINKS = [
   { to: '/calcular-pago', label: 'Calcular Pago' },
   { to: '/sedes', label: 'Sedes' },
 ];
+
+/**
+ * Inside the installed tenant app, «Inicio» opens the tenant start screen (`/app`) instead of the public
+ * landing page (SPEC 04). In the browser the links stay as they are.
+ */
+export function withTenantHome(links, standalone) {
+  if (!standalone) return links;
+  return links.map((link) => (link.label === 'Inicio' ? { ...link, to: '/app' } : link));
+}
