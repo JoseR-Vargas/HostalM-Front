@@ -1,8 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  ESTADO_LABELS,
   buildReceiptOptions,
   createInquilino,
+  createInquilinoAdmin,
+  fetchInquilinos,
+  formatFecha,
   inquilinoLabel,
+  resetInquilinoPassword,
+  unidadesLibres,
   liberarInquilino,
   propiedadLabel,
   updateInquilino,
@@ -177,5 +183,66 @@ describe('buildReceiptOptions', () => {
 
   it('copes with no sedes', () => {
     expect(buildReceiptOptions(undefined)).toEqual({ clientes: [], propiedades: [] });
+  });
+});
+
+describe('admin tenant list (SPEC 05)', () => {
+  it('fetchInquilinos lists every current stay, or only one state', async () => {
+    const spy = mockFetch(json({ success: true, data: [JENNIFER] }));
+    await expect(fetchInquilinos('abc')).resolves.toEqual([JENNIFER]);
+    expect(spy.mock.calls[0][0]).toBe(`${BASE}/api/inquilinos`);
+    expect(spy.mock.calls[0][1].headers.Authorization).toBe('Bearer abc');
+
+    spy.mockResolvedValue(json({ success: true, data: [] }));
+    await fetchInquilinos('abc', 'pendiente');
+    expect(spy.mock.calls[1][0]).toBe(`${BASE}/api/inquilinos?estado=pendiente`);
+  });
+
+  it('createInquilinoAdmin posts to /api/inquilinos', async () => {
+    const spy = mockFetch(json({ success: true, data: JENNIFER }, 201));
+    const body = { ...VALID, sedeId: 's1' };
+    await expect(createInquilinoAdmin('abc', body)).resolves.toEqual(JENNIFER);
+    const [url, init] = spy.mock.calls[0];
+    expect([url, init.method, JSON.parse(init.body)]).toEqual([`${BASE}/api/inquilinos`, 'POST', body]);
+  });
+
+  it('resetInquilinoPassword resolves with the temporary password', async () => {
+    const spy = mockFetch(json({ success: true, data: { passwordTemporal: 'Ab3dE5gH7j' } }));
+    await expect(resetInquilinoPassword('abc', 'i1')).resolves.toEqual({ passwordTemporal: 'Ab3dE5gH7j' });
+    const [url, init] = spy.mock.calls[0];
+    expect([url, init.method, init.headers.Authorization]).toEqual([`${BASE}/api/inquilinos/i1/reset-password`, 'POST', 'Bearer abc']);
+  });
+
+  it('resetInquilinoPassword shows the 404 message', async () => {
+    mockFetch(json({ success: false, message: 'El inquilino no tiene cuenta' }, 404));
+    await expect(resetInquilinoPassword('abc', 'i1')).rejects.toMatchObject({ message: 'El inquilino no tiene cuenta', status: 404 });
+  });
+
+  it('labels the three states', () => {
+    expect(ESTADO_LABELS).toEqual({ pendiente: 'Pendiente', confirmado: 'Confirmado', sin_estadia: 'Sin estadía' });
+  });
+
+  it('formatFecha writes a stored date as day/month/year', () => {
+    expect(formatFecha('2026-03-05')).toBe('05/03/2026');
+    expect(formatFecha('2025-03-01T00:00:00.000Z')).toBe('01/03/2025');
+    expect(formatFecha(null)).toBe('');
+  });
+
+  it('unidadesLibres lists the free, active units of one sede', () => {
+    const sedes = [
+      {
+        _id: 's1',
+        unidades: [
+          { _id: 'u1', activa: true, inquilino: null },
+          { _id: 'u2', activa: false, inquilino: null },
+          { _id: 'u3', activa: true, inquilino: { _id: 'i1' } },
+          { _id: 'u4', activa: true },
+        ],
+      },
+      { _id: 's2', unidades: [{ _id: 'u9', activa: true, inquilino: null }] },
+    ];
+    expect(unidadesLibres(sedes, 's1').map((u) => u._id)).toEqual(['u1', 'u4']);
+    expect(unidadesLibres(sedes, 'missing')).toEqual([]);
+    expect(unidadesLibres(undefined, 's1')).toEqual([]);
   });
 });
