@@ -109,4 +109,22 @@ test.describe('sedes', () => {
     expect(deletes.map((r) => r.path)).toEqual(['/api/inquilinos/i1']);
     expect(deletes[0].headers.authorization).toBe(`Bearer ${FAKE_TOKEN}`);
   });
+
+  test('a failed «Borrar» shows the backend message in the modal and keeps the tenant (SPEC 06)', async ({ page, mock, signIn }) => {
+    installAdminApi(mock);
+    mock.on('DELETE', '/api/inquilinos/:id', {
+      status: 409,
+      json: { success: false, message: 'La estadía ya terminó' },
+    });
+    await signIn();
+    await page.goto(PAGE);
+    const unidad = page.locator('li').filter({ hasText: 'Habitación 4' });
+    const borrar = page.locator('#borrarInquilinoModal');
+
+    await unidad.getByRole('button', { name: 'Borrar inquilino de Habitación 4' }).click();
+    await borrar.getByRole('button', { name: 'Borrar definitivamente' }).click();
+
+    await expect(borrar.getByRole('alert')).toHaveText('La estadía ya terminó');
+    await expect(unidad).toContainText('Jennifer Martínez');
+  });
 });
