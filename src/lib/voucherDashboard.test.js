@@ -107,16 +107,16 @@ describe('normalizeVoucherFiles', () => {
 });
 
 describe('fetchVouchers', () => {
-  it('GETs /api/vouchers on the backend without an auth header and unwraps data', async () => {
+  it('GETs /api/vouchers on the backend with the admin token (SPEC 08) and unwraps data', async () => {
     const fetchMock = vi.fn().mockResolvedValue(json({ success: true, data: [{ nombre: 'Ana' }] }));
     vi.stubGlobal('fetch', fetchMock);
 
-    await expect(fetchVouchers()).resolves.toEqual([{ nombre: 'Ana' }]);
+    await expect(fetchVouchers({ token: 'admin-tok' })).resolves.toEqual([{ nombre: 'Ana' }]);
 
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toMatch(/\/api\/vouchers$/);
     expect(init.method).toBe('GET');
-    expect(init.headers.Authorization).toBeUndefined();
+    expect(init.headers.Authorization).toBe('Bearer admin-tok');
   });
 
   it('accepts a bare array response', async () => {

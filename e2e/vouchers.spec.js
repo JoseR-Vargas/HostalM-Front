@@ -1,5 +1,5 @@
 import { PNG_BUFFER, fakePng, fakeTextFile } from './support/files.js';
-import { expect, test } from './support/fixtures.js';
+import { expect, PERFIL_CONFIRMADO, TENANT_TOKEN, test } from './support/fixtures.js';
 import { fileParts, textFields } from './support/multipart.js';
 import {
   photoPicker,
@@ -10,14 +10,14 @@ import {
   selectPhotos,
 } from './support/voucher-photos.js';
 
-const VOUCHER = {
-  nombre: '[TEST] Ana',
-  apellido: 'Prueba',
-  dni: '00000001',
-  email: 'ana@example.invalid',
-  ref4: '1234',
-  hab: 'Hab 4',
-  monto: '50.000',
+// What the tenant types (SPEC 08); the identity comes from the stay of the signed-in tenant.
+const VOUCHER = { ref4: '1234', monto: '50.000' };
+const IDENTITY = {
+  nombre: PERFIL_CONFIRMADO.nombre,
+  apellido: PERFIL_CONFIRMADO.apellido,
+  dni: PERFIL_CONFIRMADO.dni,
+  email: PERFIL_CONFIRMADO.email,
+  hab: PERFIL_CONFIRMADO.unidad.identificador,
 };
 
 async function fillVoucher(page, overrides = {}, files = [fakePng('comprobante-1.png')]) {
@@ -32,13 +32,18 @@ async function fillVoucher(page, overrides = {}, files = [fakePng('comprobante-1
 const banner = (page) => page.locator('.voucher-banner');
 const pendingVouchers = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('pendingVouchers') || '[]'));
 
-test.describe('vouchers (public upload)', () => {
+test.describe('vouchers (tenant session, SPEC 08)', () => {
+  test.beforeEach(async ({ tenantSignIn }) => {
+    await tenantSignIn();
+  });
+
   test('renders the upload form', async ({ page }) => {
     await page.goto('/app/vouchers');
 
     await expect(page.locator('.section-title')).toHaveText('Carga de Comprobante');
-    // The seven text fields; the photo picker is a drop zone whose file input is hidden.
-    await expect(page.locator('#voucherForm input:visible')).toHaveCount(7);
+    // The identity is text; the two typed fields; the photo picker is a drop zone whose file input is hidden.
+    await expect(page.getByTestId('carga-identity').locator('dd')).toHaveText(Object.values(IDENTITY));
+    await expect(page.locator('#voucherForm input:visible')).toHaveCount(2);
     await expect(page.locator('#submitBtn')).toHaveText('Enviar Voucher');
     await expect(page.getByText('Fotos del comprobante (galería)*')).toBeVisible();
     await expect(photoTrigger(page)).toBeVisible();
@@ -174,7 +179,7 @@ test.describe('vouchers (public upload)', () => {
 
     const [request] = mock.calls('POST', '/api/vouchers');
     expect(request.origin).toBe('http://localhost:3000');
-    expect(request.headers.authorization).toBeUndefined();
+    expect(request.headers.authorization).toBe(`Bearer ${TENANT_TOKEN}`);
     expect(request.headers['content-type']).toMatch(/^multipart\/form-data; boundary=/);
 
     expect(request.multipart.map((part) => part.name)).toEqual([
@@ -190,7 +195,7 @@ test.describe('vouchers (public upload)', () => {
       'files',
     ]);
     const fields = textFields(request.multipart);
-    expect(fields).toMatchObject(VOUCHER);
+    expect(fields).toMatchObject({ ...IDENTITY, ...VOUCHER });
     expect(fields.timestamp).toBe('2026-03-15T15:00:00.000Z');
 
     const files = fileParts(request.multipart);
@@ -214,7 +219,8 @@ test.describe('vouchers (public upload)', () => {
   });
 
   test('the button shows progress while the upload is in flight', async ({ page, mock }) => {
-    mock.on('POST', '/api/vouchers', { delayMs: 600, json: { success: true } });
+    // Long enough for the in-flight state to be seen even when the suite runs in parallel.
+    mock.on('POST', '/api/vouchers', { delayMs: 2000, json: { success: true } });
     await page.goto('/app/vouchers');
     await fillVoucher(page);
     await page.locator('#submitBtn').click();
@@ -239,16 +245,11 @@ test.describe('vouchers (public upload)', () => {
   const INVALID_CASES = [
     {
       title: 'all fields empty reports the first missing field',
-      overrides: { nombre: '', apellido: '', dni: '', email: '', ref4: '', hab: '', monto: '' },
+      overrides: { ref4: '', monto: '' },
       files: [],
-      message: 'El nombre es requerido',
+      message: 'Los últimos 4 dígitos deben ser numéricos',
     },
-    { title: 'missing last name', overrides: { apellido: '' }, message: 'El apellido es requerido' },
-    { title: 'missing DNI', overrides: { dni: '' }, message: 'El DNI es requerido' },
-    { title: 'missing email', overrides: { email: '' }, message: 'El correo electrónico es requerido' },
-    { title: 'malformed email', overrides: { email: 'a@b' }, message: 'El correo electrónico no es válido' },
     { title: 'ref4 with fewer than 4 digits', overrides: { ref4: '12' }, message: 'Los últimos 4 dígitos deben ser numéricos' },
-    { title: 'missing room', overrides: { hab: '' }, message: 'El número de habitación/apartamento es requerido' },
     { title: 'missing amount', overrides: { monto: '' }, message: 'El monto depositado es requerido' },
     {
       title: 'amount below 1.000',
@@ -292,18 +293,18 @@ test.describe('vouchers (public upload)', () => {
 
   test('a new banner replaces the previous one', async ({ page }) => {
     await page.goto('/app/vouchers');
-    await fillVoucher(page, { nombre: '' });
+    await fillVoucher(page, { ref4: '12' });
     await page.locator('#submitBtn').click();
-    await expect(banner(page)).toHaveText('El nombre es requerido');
+    await expect(banner(page)).toHaveText('Los últimos 4 dígitos deben ser numéricos');
 
     await page.locator('#submitBtn').click();
     await expect(banner(page)).toHaveCount(1);
 
-    await page.locator('#nombre').fill('Ana');
-    await page.locator('#apellido').fill('');
+    await page.locator('#ref4').fill('1234');
+    await page.locator('#monto').fill('');
     await page.locator('#submitBtn').click();
     await expect(banner(page)).toHaveCount(1);
-    await expect(banner(page)).toHaveText('El apellido es requerido');
+    await expect(banner(page)).toHaveText('El monto depositado es requerido');
   });
 
   const SERVER_FAILURES = [
@@ -347,6 +348,14 @@ test.describe('vouchers (public upload)', () => {
     expect(mock.calls('POST', '/api/vouchers')).toHaveLength(2);
     expect(fileParts(mock.calls('POST', '/api/vouchers')[1].multipart)).toHaveLength(1);
     expect(await pendingVouchers(page)).toEqual([]);
-    await expect(page.locator('#nombre')).toHaveValue('');
+    await expect(page.locator('#ref4')).toHaveValue('');
+  });
+
+  test('a rejected load shows the backend reason', async ({ page, mock }) => {
+    mock.on('POST', '/api/vouchers', { status: 409, json: { success: false, message: 'Necesitás una unidad asignada para cargar' } });
+    await page.goto('/app/vouchers');
+    await fillVoucher(page);
+    await page.locator('#submitBtn').click();
+    await expect(banner(page)).toHaveText('Necesitás una unidad asignada para cargar');
   });
 });

@@ -106,22 +106,26 @@ test.describe('admin dashboard (meter calculations)', () => {
     await expect(metricValues(page)).toHaveText(['1', '100.0 kWh', '100.0 kWh']);
   });
 
-  test('photo thumbnails point at the per-calculation photo endpoints', async ({ page, mock }) => {
+  test('photo thumbnails are loaded from the per-calculation photo endpoints with the admin token (SPEC 08)', async ({ page, mock }) => {
     await openPage(page, mock);
 
     const first = rows(page).first().locator('img.foto-medidor-preview');
     await expect(first).toHaveCount(2);
-    await expect(first.nth(0)).toHaveAttribute('src', `${API}/api/calculos-medidor/c1/foto-anterior`);
+    await expect(first.nth(0)).toHaveAttribute('src', /^blob:/);
     await expect(first.nth(0)).toHaveAttribute('alt', 'Medición Anterior');
-    await expect(first.nth(1)).toHaveAttribute('src', `${API}/api/calculos-medidor/c1/foto-actual`);
+    await expect(first.nth(1)).toHaveAttribute('src', /^blob:/);
 
     const second = rows(page).last();
     await expect(second.locator('.sin-foto')).toHaveText('Sin foto ant.');
-    await expect(second.locator('img.foto-medidor-preview')).toHaveAttribute(
-      'src',
-      `${API}/api/calculos-medidor/c2/foto-actual`,
+    await expect(second.locator('img.foto-medidor-preview')).toHaveAttribute('src', /^blob:/);
+    const photoPaths = mock.requests.filter((r) => r.path.includes('/foto-')).map((r) => [r.path, r.headers.authorization]);
+    expect(photoPaths).toEqual(
+      expect.arrayContaining([
+        ['/api/calculos-medidor/c1/foto-anterior', `Bearer ${FAKE_TOKEN}`],
+        ['/api/calculos-medidor/c1/foto-actual', `Bearer ${FAKE_TOKEN}`],
+        ['/api/calculos-medidor/c2/foto-actual', `Bearer ${FAKE_TOKEN}`],
+      ]),
     );
-    expect(mock.calls('GET', '/api/calculos-medidor/:id/foto-anterior').length).toBeGreaterThan(0);
   });
 
   test('the photo modal shows the full photo and closes with the X, Escape or the backdrop', async ({ page, mock }) => {
@@ -133,14 +137,14 @@ test.describe('admin dashboard (meter calculations)', () => {
     await thumb.click();
     await expect(modal).toHaveClass(/show/);
     await expect(page.locator('#imageModalTitle')).toHaveText('Medición Anterior - Hab 4');
-    await expect(page.locator('#modalImage')).toHaveAttribute('src', `${API}/api/calculos-medidor/c1/foto-anterior`);
+    await expect(page.locator('#modalImage')).toHaveAttribute('src', /^blob:/);
 
     await page.locator('#imageModal .close-modal').click();
     await expect(modal).not.toHaveClass(/show/);
 
     await rows(page).first().locator('img.foto-medidor-preview').nth(1).click();
     await expect(page.locator('#imageModalTitle')).toHaveText('Medición Actual - Hab 4');
-    await expect(page.locator('#modalImage')).toHaveAttribute('src', `${API}/api/calculos-medidor/c1/foto-actual`);
+    await expect(page.locator('#modalImage')).toHaveAttribute('src', /^blob:/);
     await page.keyboard.press('Escape');
     await expect(modal).not.toHaveClass(/show/);
 
@@ -154,9 +158,8 @@ test.describe('admin dashboard (meter calculations)', () => {
     mock.on('GET', '/api/calculos-medidor/:id/foto-actual', { status: 404, body: 'missing', contentType: 'text/plain' });
     await openPage(page, mock, [CALCULOS[1]]);
 
-    const photo = rows(page).first().locator('img.foto-medidor-preview');
-    await expect(photo).toHaveClass(/imagen-error/);
-    await expect(photo).toHaveAttribute('alt', 'Error al cargar');
+    await expect(rows(page).first().locator('.imagen-error')).toHaveText('No se pudo cargar la foto.');
+    await expect(rows(page).first().locator('img.foto-medidor-preview')).toHaveCount(0);
   });
 
   test('the month pager changes the listing and shows the empty message', async ({ page, mock }) => {

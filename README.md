@@ -44,6 +44,7 @@ En `localhost` la app apunta al backend local `http://localhost:3000`.
 | `src/pages` | Una página por ruta (`Home`, `Login`, `Vouchers`, `Dashboard`, ...) |
 | `src/components` | Primitivos de UI (`ui.jsx`), headers público/admin, `Footer`, `Modal`, tablas, `FileUpload` (selector de fotos de `/app/vouchers`, plugin Preline + Dropzone cargado bajo demanda), `SelectField` y `DatePickerField` (período y fecha de los comprobantes, plugins Preline Advanced Select / Datepicker cargados bajo demanda, con el control nativo como fallback), plantilla de comprobantes |
 | `src/lib` | Lógica sin UI: configuración de API, dinero, mediciones, validaciones, PDF |
+| `src/hooks` | Hooks compartidos: `useVolver` (vuelta después del login) y `useAdminImage` (fotos del panel con token) |
 | `src/auth` | Contexto de sesión, `ProtectedRoute`, login contra el backend y dónde se guarda el token (`tokenStorage.js`) |
 | `src/pwa` | Las dos apps instalables: qué app corresponde a cada ruta, el `<head>` del manifest, el aviso de instalación y el registro del service worker |
 | `src/index.css` | Único CSS: import de Tailwind, tokens (`@theme`) y variantes; ver [`STYLES_GUIDE.md`](STYLES_GUIDE.md) |
@@ -60,11 +61,11 @@ Las páginas de inquilinos viven bajo `/app` y las del admin bajo `/admin`, para
 | `/` | Inicio (landing y formulario de contacto). Dentro de la app instalada redirige a `/app` | Público |
 | `/app` | Inicio de la app de inquilinos: «Medidores» y «Vouchers»; sin sesión de inquilino, «Registrarme como inquilino» e «Iniciar sesión»; con sesión, «Mi perfil» | Público |
 | `/app/registro` | Registro del inquilino: nombre, apellido, DNI, correo, contraseña (8 a 72 caracteres) y sede; botón «Continuar con Google» | Público |
-| `/app/login` | Inicio de sesión del inquilino (correo y contraseña, o Google) | Público |
+| `/app/login` | Inicio de sesión del inquilino (correo y contraseña, o Google). Con `?volver=/app/...` vuelve a esa página después del login (ver «Medidores y Vouchers con sesión») | Público |
 | `/app/registro/google` | «Completá tu perfil»: después del primer login con Google pide DNI y sede (nombre y apellido vienen precargados). Sin datos de Google redirige a `/app/registro` | Público |
 | `/app/perfil` | Perfil del inquilino, solo lectura: datos, sede, unidad, fecha de registro y estado. Sin sesión de inquilino redirige a `/app/login` | Inquilino |
-| `/app/vouchers` | Envío de vouchers de pago | Público |
-| `/app/medidores` | Calculadora de medidor de luz | Público |
+| `/app/vouchers` | Envío de vouchers de pago de un inquilino confirmado. Sin sesión redirige a `/app/login?volver=/app/vouchers` | Inquilino |
+| `/app/medidores` | Calculadora de medidor de luz de un inquilino confirmado. Sin sesión redirige a `/app/login?volver=/app/medidores` | Inquilino |
 | `/admin/login` | Acceso administrador | Público |
 | `/admin/dashboard` | Vouchers recibidos | Admin |
 | `/admin/dashboard-calculator` | Registros de medidores | Admin |
@@ -72,9 +73,9 @@ Las páginas de inquilinos viven bajo `/app` y las del admin bajo `/admin`, para
 | `/admin/comprobante-pago` | Comprobante de alquiler (PDF, opcionalmente enviado por email) | Admin |
 | `/admin/comprobante-servicios` | Comprobante de servicios (PDF, opcionalmente enviado por email) | Admin |
 | `/admin/sedes` | Sedes, unidades e inquilinos: «Cargar inquilino» en las unidades libres; «Editar inquilino», «Liberar» y «Borrar» en las ocupadas | Admin |
-| `/admin/inquilinos` | Inquilinos vigentes con filtro «Todos» / «Pendientes» / «Confirmados»: «Agregar inquilino», «Editar» (incluida la fecha de registro), «Asignar unidad» y «Descartar» a los pendientes, «Resetear contraseña» a los que tienen cuenta, y «Borrar» en cada fila | Admin |
+| `/admin/inquilinos` | Inquilinos vigentes con filtro «Todos» / «Pendientes» / «Confirmados»: «Agregar inquilino», «Editar» (incluida la fecha de registro), «Asignar unidad» y «Descartar» a los pendientes, «Cargar medición» y «Cargar voucher» a los confirmados, «Resetear contraseña» a los que tienen cuenta, y «Borrar» en cada fila | Admin |
 
-- **URLs antiguas:** las rutas anteriores a la SPEC 04 (`/vouchers`, `/calculator-medidor`, `/login`, `/dashboard`, `/sedes`...), sus variantes `.html` y `/index.html` redirigen a la ruta nueva conservando `?query` y `#hash`. Los links que ya se mandaron a los inquilinos siguen funcionando.
+- **URLs antiguas:** las rutas anteriores a la SPEC 04 (`/vouchers`, `/calculator-medidor`, `/login`, `/dashboard`, `/sedes`...), sus variantes `.html` y `/index.html` redirigen a la ruta nueva conservando `?query` y `#hash`. Los links que ya se mandaron a los inquilinos siguen funcionando: sin sesión pasan por `/app/login` y vuelven al formulario.
 - **Páginas eliminadas:** `/contadores-luz` y `/dashboard-luz` (con o sin `.html`) eran páginas huérfanas; redirigen a `/`.
 - Cualquier ruta desconocida redirige a `/`.
 - Las rutas Admin requieren sesión; sin token redirigen a `/admin/login`.
@@ -83,7 +84,7 @@ Las páginas de inquilinos viven bajo `/app` y las del admin bajo `/admin`, para
 
 ## Configuración de la API
 
-Hay **un solo backend** (Vercel) para todas las peticiones: login (`/api/auth/login`), `/health`, `/api/calculos-medidor*`, `/api/vouchers` y las imágenes `/uploads/vouchers/*`. Todo se resuelve en un solo módulo: [`src/lib/apiConfig.js`](src/lib/apiConfig.js).
+Hay **un solo backend** (Vercel) para todas las peticiones: login (`/api/auth/login`), `/health`, `/api/calculos-medidor*`, `/api/vouchers*` (con token desde la SPEC 08) y las imágenes viejas `/uploads/vouchers/*`. Todo se resuelve en un solo módulo: [`src/lib/apiConfig.js`](src/lib/apiConfig.js).
 
 Host de producción: `https://hostal-mayelewoo-backend.vercel.app`
 
@@ -110,7 +111,14 @@ Orden de prioridad (de mayor a menor):
 - Registro, login y perfil usan `POST /api/auth/inquilinos/registro`, `POST /api/auth/inquilinos/login`, `POST /api/auth/google`, `POST /api/auth/inquilinos/registro/google` y `GET /api/auth/inquilinos/me`. El select «Sede» se carga de `GET /api/sedes/opciones` (público); si falla, se muestra «No se pudieron cargar las sedes. Intentá de nuevo.» con «Reintentar».
 - El token del inquilino se guarda en `localStorage` bajo `mayelewoo_inquilino_token`, separado del token del admin (`src/auth/inquilinoSession.js`). Un JWT vencido se descarta. Si `/me` responde 401, se borra la sesión y se vuelve a `/app/login`.
 - Los datos del primer login con Google (`registroToken`, nombre, apellido, correo) viajan en el estado del router y en `sessionStorage` (`mayelewoo_registro_google`), así una recarga de «Completá tu perfil» no los pierde.
-- Medidores y Vouchers siguen siendo públicos; no usan la sesión del inquilino.
+
+### Medidores y Vouchers con sesión (SPEC 08)
+
+- **Login obligatorio:** `/app/medidores` y `/app/vouchers` exigen la sesión del inquilino (`src/components/TenantCargaGate.jsx`). Sin sesión, o si `GET /api/auth/inquilinos/me` responde 401, llevan a `/app/login?volver=<la página>`. Con sesión leen el perfil y muestran el formulario solo si el estado es `confirmado`. Si está pendiente se ve «Tu registro está pendiente de confirmación por el hostal. Vas a poder cargar cuando te asignen una unidad.»; sin estadía, «No tenés una estadía vigente.».
+- **`?volver=`:** `/app/login`, `/app/registro` y «Completá tu perfil» (`/app/registro/google`) vuelven a `volver` después de iniciar sesión o registrarse, con contraseña o con Google. Los links entre login y registro, y el paso por Google, lo conservan. Solo se aceptan rutas que empiezan con `/app/`; cualquier otro valor (por ejemplo `https://otro.sitio`) termina en `/app/perfil` (`src/lib/returnPath.js`).
+- **Formularios:** `src/components/MedicionForm.jsx` y `src/components/VoucherForm.jsx`, compartidos por la app del inquilino y el admin. «Nombre», «Apellido», «DNI», «Correo electrónico» y «Habitación» se muestran como texto, no como campos: salen de la estadía (en «Habitación», el identificador de la unidad). El inquilino solo completa las lecturas y las fotos, o los últimos 4 dígitos, el monto y las fotos. Los cálculos de consumo y monto no cambian. `POST /api/calculos-medidor` y `POST /api/vouchers` se envían con el token del inquilino; el backend toma la identidad de la estadía e ignora la del body. Si el backend rechaza el voucher (4xx), se muestra su mensaje.
+- **Cargas del admin:** en `/admin/inquilinos`, cada confirmado tiene «Cargar medición» y «Cargar voucher». Abren el mismo formulario en un modal, con el nombre y la unidad del inquilino, y lo envían con el token del admin y el `inquilinoId` de la estadía.
+- **Lectura solo para el admin:** el panel y la campana piden `GET /api/vouchers` con el token del admin. Las fotos servidas por la API (`/api/vouchers/:id/image/:filename`, `/api/calculos-medidor/:id/foto-anterior|foto-actual`) se piden con `fetch` y el token, y se muestran con una URL de objeto que se libera al cerrar el modal o cambiar de registro (`src/hooks/useAdminImage.js`). Si una foto no carga se ve «No se pudo cargar la foto.». Las fotos viejas con URL de `/uploads/vouchers/*` siguen con un `<img>` común.
 
 ### Login con Google
 
@@ -151,6 +159,7 @@ El sitio se instala como dos apps (spec `specs/04-pwa-inquilinos-y-admin.md` del
 ## Tests e2e
 
 - Los backends siempre están **mockeados** (`page.route`, ver `e2e/support/mock-api.js`); los tests nunca llegan a servidores reales ni de producción.
+- `signIn()` simula la sesión del admin y `tenantSignIn(perfil?)` la del inquilino (un confirmado por defecto, `PERFIL_CONFIRMADO` en `e2e/support/fixtures.js`), que necesitan `/app/medidores` y `/app/vouchers`.
 - Cualquier request a un host no mockeado se aborta y hace fallar el test.
 - Los datos de prueba son ficticios (prefijo `[TEST]`).
 - Para depurar: `npx playwright test --ui` o `npx playwright test e2e/login.spec.js`.

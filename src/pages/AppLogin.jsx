@@ -5,17 +5,23 @@ import { getInquilinoToken, setInquilinoToken } from '../auth/inquilinoSession';
 import GoogleSignInButton from '../components/GoogleSignInButton';
 import { AccountPage, FormError, fieldSetter } from '../components/TenantAccount';
 import { Button, Field } from '../components/ui';
+import { useVolver } from '../hooks/useVolver';
 import { loginInquilino, validateLoginInquilino } from '../lib/inquilinoAuth';
+import { withVolver } from '../lib/returnPath';
 
-/** `/app/login` (SPEC 05): tenant sign-in with email and password, or with Google. */
+/**
+ * `/app/login` (SPEC 05): tenant sign-in with email and password, or with Google. After the login it opens
+ * `?volver=` when it is a tenant app path (SPEC 08), `/app/perfil` otherwise.
+ */
 export default function AppLogin() {
   const navigate = useNavigate();
+  const volver = useVolver();
   const [values, setValues] = useState({ email: '', password: '' });
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
   const [saving, setSaving] = useState(false);
 
-  if (getInquilinoToken()) return <Navigate to={PATHS.appPerfil} replace />;
+  if (getInquilinoToken()) return <Navigate to={volver} replace />;
 
   const handleChange = fieldSetter(setValues);
 
@@ -31,7 +37,7 @@ export default function AppLogin() {
     try {
       const { access_token: token } = await loginInquilino(credentials);
       setInquilinoToken(token);
-      navigate(PATHS.appPerfil, { replace: true });
+      navigate(volver, { replace: true });
     } catch (error) {
       setServerError(error.message);
       setSaving(false);
@@ -70,10 +76,10 @@ export default function AppLogin() {
       </form>
 
       <div className="mt-6 flex flex-col items-center gap-4">
-        <GoogleSignInButton />
+        <GoogleSignInButton volver={volver} />
         <p className="text-[0.9rem] text-muted">
           ¿Primera vez?{' '}
-          <Link to={PATHS.appRegistro} className="font-semibold text-primary">
+          <Link to={withVolver(PATHS.appRegistro, volver)} className="font-semibold text-primary">
             Registrarme como inquilino
           </Link>
         </p>

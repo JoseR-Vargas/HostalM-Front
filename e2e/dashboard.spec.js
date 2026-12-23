@@ -1,4 +1,4 @@
-import { CURRENT_MONTH_LABEL, dayOfMonth, expect, test } from './support/fixtures.js';
+import { CURRENT_MONTH_LABEL, dayOfMonth, expect, FAKE_TOKEN, test } from './support/fixtures.js';
 
 const API = 'http://localhost:3000';
 
@@ -83,8 +83,8 @@ test.describe('admin dashboard (vouchers)', () => {
 
     const [request] = mock.calls('GET', '/api/vouchers');
     expect(request.origin).toBe(API);
-    // The vouchers listing is public: it never sends an auth header.
-    expect(request.headers.authorization).toBeUndefined();
+    // The vouchers listing is admin only (SPEC 08): it sends the admin token.
+    expect(request.headers.authorization).toBe(`Bearer ${FAKE_TOKEN}`);
   });
 
   test('files render as thumbnails served from the vouchers backend', async ({ page, mock }) => {

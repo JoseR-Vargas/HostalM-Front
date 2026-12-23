@@ -80,6 +80,13 @@ describe('NotificationBell', () => {
     expect(document.querySelector('.notification-bell').getAttribute('data-ready')).toBe('true');
   });
 
+  it('reads the vouchers and the meter readings with the admin token (SPEC 08)', async () => {
+    renderBell();
+    await flush();
+    expect(vi.mocked(fetchVouchers).mock.calls[0][0]).toMatchObject({ token: 'abc' });
+    expect(vi.mocked(fetchCalculos).mock.calls[0][0]).toMatchObject({ token: 'abc' });
+  });
+
   it('adds a badge when a voucher or a meter reading is uploaded', async () => {
     renderBell();
     await flush();

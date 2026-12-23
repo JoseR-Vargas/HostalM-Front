@@ -48,16 +48,25 @@ export const ok = (data, status = 200) => ({ status, body: { success: true, mess
 export const fail = (message, status) => ({ status, body: { success: false, message } });
 
 function LocationProbe() {
-  const { pathname } = useLocation();
-  return <output data-testid="location">{pathname}</output>;
+  const { pathname, search } = useLocation();
+  return (
+    <>
+      <output data-testid="location">{pathname}</output>
+      <output data-testid="location-search">{search}</output>
+    </>
+  );
 }
 
 export const currentPath = () => screen.getByTestId('location').textContent;
+export const currentSearch = () => screen.getByTestId('location-search').textContent;
 
-/** Renders `element` at `path` (with optional router `state`); every other route shows its own path. */
-export function renderAt(path, element, { state } = {}) {
+/**
+ * Renders `element` at `path` (with optional router `state` and query `search`, e.g. `?volver=/app/medidores`);
+ * every other route shows its own path.
+ */
+export function renderAt(path, element, { state, search = '' } = {}) {
   return render(
-    <MemoryRouter initialEntries={[{ pathname: path, state }]}>
+    <MemoryRouter initialEntries={[{ pathname: path, search, state }]}>
       <Routes>
         <Route path={path} element={element} />
         <Route path="*" element={<p>other page</p>} />

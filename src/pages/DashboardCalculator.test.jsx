@@ -37,11 +37,20 @@ const renderPage = () =>
     </AuthProvider>,
   );
 
-const mockCalculos = (data) => {
-  const fetchMock = vi.fn().mockResolvedValue(json({ success: true, data }));
+/** Routes fetch: the list, then each photo (`photos[path]` is a status; 200 by default). */
+const mockCalculos = (data, photos = {}) => {
+  const fetchMock = vi.fn((url) => {
+    const { pathname } = new URL(url);
+    if (pathname === '/api/calculos-medidor') return Promise.resolve(json({ success: true, data }));
+    const status = photos[pathname] ?? 200;
+    return Promise.resolve(status === 200 ? new Response(new Blob(['png'], { type: 'image/png' })) : json({}, status));
+  });
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
 };
+const photoCalls = (fetchMock) =>
+  fetchMock.mock.calls.filter(([url]) => url.includes('/foto-')).map(([url, init]) => [url, init.headers.Authorization]);
+const { createObjectURL, revokeObjectURL } = URL;
 const overlay = (container) => container.querySelector('#loadingOverlay');
 const rows = (container) => [...container.querySelectorAll('#calculatorTableBody tr')];
 const cells = (row) => [...row.querySelectorAll('td')].map((td) => td.textContent);
@@ -52,11 +61,16 @@ const metrics = (container) => [...container.querySelectorAll('#metricsCalculato
 const loaded = (container) => waitFor(() => expect(overlay(container).style.display).toBe('none'));
 
 beforeEach(() => {
+  let created = 0;
+  URL.createObjectURL = vi.fn(() => `blob:foto-${++created}`);
+  URL.revokeObjectURL = vi.fn();
   sessionStorage.setItem('mayelewoo_admin_token', 'abc');
   window.alert = vi.fn();
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(() => {
+  URL.createObjectURL = createObjectURL;
+  URL.revokeObjectURL = revokeObjectURL;
   cleanup();
   sessionStorage.clear();
   vi.unstubAllGlobals();
@@ -165,17 +179,19 @@ describe('DashboardCalculator', () => {
     expect(cells(rows(container)[0])[3]).toBe('101');
   });
 
-  it('renders photo thumbnails pointing at the photo endpoints and placeholders when there is no photo', async () => {
-    mockCalculos([calculo(), calculo({ _id: 'id2', habitacion: '102', fotoAnteriorData: null, fotoActualData: {} })]);
+  it('loads the photos from the photo endpoints with the admin token (SPEC 08) and shows placeholders when there is none', async () => {
+    const fetchMock = mockCalculos([calculo(), calculo({ _id: 'id2', habitacion: '102', fotoAnteriorData: null, fotoActualData: {} })]);
     const { container } = renderPage();
     await loaded(container);
 
+    await waitFor(() => expect(rows(container)[0].querySelectorAll('img.foto-medidor-preview')).toHaveLength(2));
     const first = rows(container)[0].querySelectorAll('img.foto-medidor-preview');
-    expect([...first].map((img) => img.getAttribute('src'))).toEqual([
-      'http://localhost:3000/api/calculos-medidor/id1/foto-anterior',
-      'http://localhost:3000/api/calculos-medidor/id1/foto-actual',
-    ]);
+    expect([...first].map((img) => img.getAttribute('src'))).toEqual(['blob:foto-1', 'blob:foto-2']);
     expect([...first].map((img) => img.getAttribute('alt'))).toEqual(['Medición Anterior', 'Medición Actual']);
+    expect(photoCalls(fetchMock)).toEqual([
+      ['http://localhost:3000/api/calculos-medidor/id1/foto-anterior', 'Bearer abc'],
+      ['http://localhost:3000/api/calculos-medidor/id1/foto-actual', 'Bearer abc'],
+    ]);
 
     const second = rows(container)[1];
     expect(second.querySelector('img')).toBeNull();
@@ -185,15 +201,32 @@ describe('DashboardCalculator', () => {
     ]);
   });
 
-  it('marks a photo that fails to load', async () => {
-    mockCalculos([calculo()]);
+  it('says «No se pudo cargar la foto.» when a photo does not load', async () => {
+    mockCalculos([calculo()], { '/api/calculos-medidor/id1/foto-anterior': 403 });
     const { container } = renderPage();
     await loaded(container);
 
-    const img = rows(container)[0].querySelector('img');
-    fireEvent.error(img);
-    expect(img.classList.contains('imagen-error')).toBe(true);
-    expect(img.getAttribute('alt')).toBe('Error al cargar');
+    await waitFor(() => expect(rows(container)[0].querySelector('.imagen-error')?.textContent).toBe('No se pudo cargar la foto.'));
+    await waitFor(() => expect(rows(container)[0].querySelectorAll('img')).toHaveLength(1));
+  });
+
+  it('an image that the browser cannot draw is marked the same way', async () => {
+    mockCalculos([calculo()]);
+    const { container } = renderPage();
+    await loaded(container);
+    await waitFor(() => expect(rows(container)[0].querySelectorAll('img')).toHaveLength(2));
+    fireEvent.error(rows(container)[0].querySelector('img'));
+    expect(rows(container)[0].querySelector('.imagen-error').textContent).toBe('No se pudo cargar la foto.');
+  });
+
+  it('frees the object urls of the photos when the month changes', async () => {
+    mockCalculos([calculo()]);
+    const { container } = renderPage();
+    await loaded(container);
+    await waitFor(() => expect(rows(container)[0].querySelectorAll('img')).toHaveLength(2));
+    fireEvent.click(container.querySelector('#prevMonth'));
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:foto-1');
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:foto-2');
   });
 
   it('opens the photo modal and closes it with X, backdrop or Escape', async () => {
@@ -201,20 +234,20 @@ describe('DashboardCalculator', () => {
     const { container } = renderPage();
     await loaded(container);
     const modal = container.querySelector('#imageModal');
+    await waitFor(() => expect(rows(container)[0].querySelectorAll('img')).toHaveLength(2));
     const open = () => fireEvent.click(rows(container)[0].querySelectorAll('img')[1]);
 
     open();
     expect(modal.classList.contains('show')).toBe(true);
     expect(container.querySelector('#imageModalTitle').textContent).toBe('Medición Actual - 101');
-    expect(container.querySelector('#modalImage').getAttribute('src')).toBe(
-      'http://localhost:3000/api/calculos-medidor/id1/foto-actual',
-    );
+    await waitFor(() => expect(container.querySelector('#modalImage')?.getAttribute('src')).toBe('blob:foto-3'));
 
     fireEvent.click(container.querySelector('#modalImage'));
     expect(modal.classList.contains('show')).toBe(true);
 
     fireEvent.click(container.querySelector('.close-modal'));
     expect(modal.classList.contains('show')).toBe(false);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:foto-3');
 
     open();
     fireEvent.click(modal);
@@ -234,6 +267,7 @@ describe('DashboardCalculator', () => {
     mockCalculos([calculo()]);
     const { container } = renderPage();
     await loaded(container);
+    await waitFor(() => expect(rows(container)[0].querySelectorAll('img')).toHaveLength(2));
     fireEvent.click(rows(container)[0].querySelectorAll('img')[0]);
     expect(container.querySelector('#imageModalTitle').textContent).toBe('Medición Anterior - 101');
   });
@@ -245,7 +279,7 @@ describe('DashboardCalculator', () => {
     await loaded(container);
 
     expect(cells(rows(container)[0])[0]).toBe(evil);
-    expect(rows(container)[0].querySelectorAll('img')).toHaveLength(2);
+    await waitFor(() => expect(rows(container)[0].querySelectorAll('img')).toHaveLength(2));
     fireEvent.click(rows(container)[0].querySelectorAll('img')[0]);
     expect(container.querySelector('#imageModalTitle').textContent).toBe(`Medición Anterior - ${evil}`);
     expect(window.alert).not.toHaveBeenCalled();

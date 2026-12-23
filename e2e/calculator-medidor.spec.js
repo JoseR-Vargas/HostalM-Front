@@ -1,27 +1,22 @@
 import { fakeOversizedPng, fakePng, fakeTextFile } from './support/files.js';
-import { expect, FAKE_TOKEN, FIXED_NOW, test } from './support/fixtures.js';
+import { expect, FIXED_NOW, PERFIL_CONFIRMADO, TENANT_TOKEN, test } from './support/fixtures.js';
 import { fileParts, textFields } from './support/multipart.js';
 
 const PRICE_PER_KWH = 439.26;
 const PAGE = '/app/medidores';
 
-// Synthetic DNI that satisfies the field's native min/max (1000000..99999999).
+// The identity sent with every reading comes from the stay of the signed-in tenant (SPEC 08); «Habitación» is the
+// identifier of its unit.
 const PERSON = {
-  nombre: '[TEST] Ana',
-  apellido: 'Prueba',
-  dni: '10000001',
-  habitacion: 'Hab 4',
+  nombre: PERFIL_CONFIRMADO.nombre,
+  apellido: PERFIL_CONFIRMADO.apellido,
+  dni: PERFIL_CONFIRMADO.dni,
+  habitacion: PERFIL_CONFIRMADO.unidad.identificador,
 };
 
 const group = (page, field) => page.locator(`#${field}`).locator('xpath=ancestor::div[contains(@class,"form-group")][1]');
 const groupError = (page, field) => group(page, field).locator('.error-message');
 const photoGroup = (page, field) => page.locator(`#${field}Group`);
-
-async function fillPerson(page, overrides = {}) {
-  for (const [field, value] of Object.entries({ ...PERSON, ...overrides })) {
-    await page.locator(`#${field}`).fill(value);
-  }
-}
 
 async function fillReadings(page, anterior, actual) {
   await page.locator('#medicionAnterior').fill(anterior);
@@ -49,12 +44,16 @@ function collectDialogs(page) {
 
 const stored = (page, key) => page.evaluate((name) => JSON.parse(localStorage.getItem(name) || 'null'), key);
 
-test.describe('meter calculator (public)', () => {
+test.describe('meter calculator (tenant session, SPEC 08)', () => {
+  test.beforeEach(async ({ tenantSignIn }) => {
+    await tenantSignIn();
+  });
+
   test('renders the form and hides the preview until there is a consumption', async ({ page }) => {
     await page.goto(PAGE);
 
     await expect(page.locator('.section-title')).toHaveText('Calculadora de Medidor');
-    await expect(page.locator('#calculatorForm .form-group')).toHaveCount(6);
+    await expect(page.locator('#calculatorForm .form-group')).toHaveCount(2);
     await expect(page.locator('.photo-upload-group')).toHaveCount(2);
     await expect(page.locator('.upload-btn')).toHaveText(['Tomar foto', 'Galería', 'Tomar foto', 'Galería']);
     await expect(page.locator('#submitBtn')).toHaveText('Enviar');
@@ -64,7 +63,6 @@ test.describe('meter calculator (public)', () => {
 
   test('a valid submit posts the multipart calculation and shows the result modal', async ({ page, mock }) => {
     await page.goto(PAGE);
-    await fillPerson(page);
     await fillReadings(page, '1000.0', '1060.5');
     await expect(page.locator('#calculationPreview')).toHaveClass(/show/);
     await expect(page.locator('#consumoCalculado')).toHaveText('60.5 kWh');
@@ -77,7 +75,7 @@ test.describe('meter calculator (public)', () => {
 
     const [request] = mock.calls('POST', '/api/calculos-medidor');
     expect(request.origin).toBe('http://localhost:3000');
-    expect(request.headers.authorization).toBeUndefined();
+    expect(request.headers.authorization).toBe(`Bearer ${TENANT_TOKEN}`);
     expect(request.headers['content-type']).toMatch(/^multipart\/form-data; boundary=/);
 
     expect(request.multipart.map((part) => part.name)).toEqual([
@@ -117,16 +115,30 @@ test.describe('meter calculator (public)', () => {
     ]);
   });
 
-  test('sends the admin token when someone is signed in', async ({ page, mock, signIn }) => {
+  test('sends the tenant token even when an admin is signed in in the same browser', async ({ page, mock, signIn }) => {
     await signIn();
     await page.goto(PAGE);
-    await fillPerson(page);
     await fillReadings(page, '1000.0', '1010.0');
     await attachPhotos(page);
     await submit(page);
 
     await expect(page.locator('#resultModal')).toHaveClass(/show/);
-    expect(mock.calls('POST', '/api/calculos-medidor')[0].headers.authorization).toBe(`Bearer ${FAKE_TOKEN}`);
+    expect(mock.calls('POST', '/api/calculos-medidor')[0].headers.authorization).toBe(`Bearer ${TENANT_TOKEN}`);
+  });
+
+  test('shows the identity of the stay as text, not as fields', async ({ page }) => {
+    await page.goto(PAGE);
+    const identity = page.getByTestId('carga-identity');
+    await expect(identity.locator('dt')).toHaveText(['Nombre', 'Apellido', 'DNI', 'Correo electrónico', 'Habitación']);
+    await expect(identity.locator('dd')).toHaveText([
+      PERSON.nombre,
+      PERSON.apellido,
+      PERSON.dni,
+      PERFIL_CONFIRMADO.email,
+      PERSON.habitacion,
+    ]);
+    await expect(identity.locator('input')).toHaveCount(0);
+    for (const field of ['nombre', 'apellido', 'dni', 'habitacion']) await expect(page.locator(`#${field}`)).toHaveCount(0);
   });
 
   test('normalizes readings: commas become dots and integers get the decimal before the last digit', async ({
@@ -134,7 +146,6 @@ test.describe('meter calculator (public)', () => {
     mock,
   }) => {
     await page.goto(PAGE);
-    await fillPerson(page);
 
     // Integer entry (35659 -> 3565.9): the live preview normalizes it, but the field itself keeps
     // what was typed and the strict format check flags it (production behavior).
@@ -188,7 +199,6 @@ test.describe('meter calculator (public)', () => {
 
   test('the result modal closes and the form is reset', async ({ page }) => {
     await page.goto(PAGE);
-    await fillPerson(page);
     await fillReadings(page, '1000.0', '1060.5');
     await attachPhotos(page);
     await submit(page);
@@ -199,18 +209,18 @@ test.describe('meter calculator (public)', () => {
     await page.locator('.close-modal').click();
     await expect(page.locator('#resultModal')).not.toHaveClass(/show/);
 
-    for (const field of ['nombre', 'apellido', 'dni', 'habitacion', 'medicionAnterior', 'medicionActual']) {
+    for (const field of ['medicionAnterior', 'medicionActual']) {
       await expect(page.locator(`#${field}`)).toHaveValue('');
     }
+    await expect(page.getByTestId('carga-identity')).toContainText(PERSON.nombre);
     await expect(page.locator('#calculationPreview')).not.toHaveClass(/show/);
     await expect(page.locator('#fotoAnteriorPreview')).toBeHidden();
     await expect(photoGroup(page, 'fotoAnterior')).not.toHaveClass(/has-photo/);
     await expect(page.locator('#fotoActual')).toHaveValue('');
   });
 
-  test('keeps the history locally and prefills the personal data next time', async ({ page }) => {
+  test('keeps the history locally; the identity always comes from the stay', async ({ page }) => {
     await page.goto(PAGE);
-    await fillPerson(page);
     await fillReadings(page, '1000.0', '1060.5');
     await attachPhotos(page);
     await submit(page);
@@ -223,9 +233,13 @@ test.describe('meter calculator (public)', () => {
     expect(await stored(page, 'lastCalculation')).toMatchObject(PERSON);
 
     await page.reload();
-    for (const [field, value] of Object.entries(PERSON)) {
-      await expect(page.locator(`#${field}`)).toHaveValue(value);
-    }
+    await expect(page.getByTestId('carga-identity').locator('dd')).toHaveText([
+      PERSON.nombre,
+      PERSON.apellido,
+      PERSON.dni,
+      PERFIL_CONFIRMADO.email,
+      PERSON.habitacion,
+    ]);
     await expect(page.locator('#medicionAnterior')).toHaveValue('');
   });
 
@@ -254,11 +268,11 @@ test.describe('meter calculator (public)', () => {
   });
 
   test.describe('validation', () => {
-    test('an empty form flags the required fields and both photos, and sends nothing', async ({ page, mock }) => {
+    test('an empty form flags the readings and both photos, and sends nothing', async ({ page, mock }) => {
       await page.goto(PAGE);
       await submit(page);
 
-      for (const field of ['nombre', 'apellido', 'dni', 'habitacion', 'medicionAnterior']) {
+      for (const field of ['medicionAnterior']) {
         await expect(group(page, field)).toHaveClass(/error/);
         await expect(groupError(page, field)).toBeVisible();
         await expect(groupError(page, field)).toHaveText('Este campo es requerido');
@@ -281,8 +295,7 @@ test.describe('meter calculator (public)', () => {
 
     test('a current reading that is not greater than the previous one is rejected', async ({ page, mock }) => {
       await page.goto(PAGE);
-      await fillPerson(page);
-      await fillReadings(page, '1060.5', '1000.0');
+        await fillReadings(page, '1060.5', '1000.0');
       await expect(page.locator('#calculationPreview')).not.toHaveClass(/show/);
       await attachPhotos(page);
       await submit(page);
@@ -294,8 +307,7 @@ test.describe('meter calculator (public)', () => {
 
     test('equal readings are rejected too', async ({ page, mock }) => {
       await page.goto(PAGE);
-      await fillPerson(page);
-      await fillReadings(page, '1000.0', '1000.0');
+        await fillReadings(page, '1000.0', '1000.0');
       await attachPhotos(page);
       await submit(page);
 
@@ -303,37 +315,9 @@ test.describe('meter calculator (public)', () => {
       expect(mock.calls('POST', '/api/calculos-medidor')).toHaveLength(0);
     });
 
-    for (const dni of ['123', '123456789']) {
-      test(`DNI "${dni}" is flagged while typing and blocks the submit`, async ({ page, mock }) => {
-        await page.goto(PAGE);
-        await fillPerson(page, { dni });
-
-        await expect(group(page, 'dni')).toHaveClass(/error/);
-        await expect(groupError(page, 'dni')).toHaveText('Ingrese un DNI válido (7-8 dígitos)');
-
-        await fillReadings(page, '1000.0', '1060.5');
-        await attachPhotos(page);
-        // The native min/max of the number input blocks the submit before the app validation.
-        await submit(page);
-
-        await expect(groupError(page, 'dni')).toHaveText('Ingrese un DNI válido (7-8 dígitos)');
-        expect(mock.calls('POST', '/api/calculos-medidor')).toHaveLength(0);
-      });
-    }
-
-    test('a valid DNI clears the error', async ({ page }) => {
-      await page.goto(PAGE);
-      await page.locator('#dni').fill('123');
-      await expect(group(page, 'dni')).toHaveClass(/error/);
-
-      await page.locator('#dni').fill('12345678');
-      await expect(group(page, 'dni')).not.toHaveClass(/error/);
-    });
-
     test('one missing photo is flagged on its own', async ({ page, mock }) => {
       await page.goto(PAGE);
-      await fillPerson(page);
-      await fillReadings(page, '1000.0', '1060.5');
+        await fillReadings(page, '1000.0', '1060.5');
       await attachPhotos(page, { actual: null });
       await submit(page);
 
@@ -393,8 +377,7 @@ test.describe('meter calculator (public)', () => {
         mock.on('POST', '/api/calculos-medidor', response);
         const dialogs = collectDialogs(page);
         await page.goto(PAGE);
-        await fillPerson(page);
-        await fillReadings(page, '1000.0', '1060.5');
+            await fillReadings(page, '1000.0', '1060.5');
         await attachPhotos(page);
         await submit(page);
 
@@ -410,7 +393,7 @@ test.describe('meter calculator (public)', () => {
         await expect(page.locator('#submitBtn')).toHaveText('Enviar');
         await expect(page.locator('#submitBtn')).toBeEnabled();
         // The form keeps its data for another try.
-        await expect(page.locator('#nombre')).toHaveValue(PERSON.nombre);
+        await expect(page.locator('#medicionAnterior')).toHaveValue('1000.0');
 
         expect(await stored(page, 'pendingSyncCalculations')).toBeNull();
         expect(await stored(page, 'meterCalculations')).toBeNull();
@@ -420,8 +403,7 @@ test.describe('meter calculator (public)', () => {
     test('the button shows progress while sending', async ({ page, mock }) => {
       mock.on('POST', '/api/calculos-medidor', { delayMs: 600, json: { success: true } });
       await page.goto(PAGE);
-      await fillPerson(page);
-      await fillReadings(page, '1000.0', '1060.5');
+        await fillReadings(page, '1000.0', '1060.5');
       await attachPhotos(page);
       await submit(page);
 

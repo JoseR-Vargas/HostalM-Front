@@ -83,14 +83,14 @@ describe('Dashboard', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalled());
   });
 
-  it('requests /api/vouchers without an auth header and lists the vouchers of the month', async () => {
+  it('requests /api/vouchers with the admin token (SPEC 08) and lists the vouchers of the month', async () => {
     const fetchMock = mockVouchers([ana, { ...ana, nombre: 'Old', timestamp: previousMonth }]);
     const { container } = renderPage();
     await loaded(container);
 
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toMatch(/\/api\/vouchers$/);
-    expect(init.headers.Authorization).toBeUndefined();
+    expect(init.headers.Authorization).toBe('Bearer abc');
 
     expect(rows(container)).toHaveLength(1);
     expect(cells(rows(container)[0]).slice(0, 7)).toEqual([
@@ -236,5 +236,78 @@ describe('Dashboard', () => {
     const link = filesCell.querySelector('a');
     expect(link.textContent).toBe('comp.png');
     expect(link.getAttribute('href')).toBe('http://localhost:3000/uploads/vouchers/comp.png');
+  });
+
+  describe('photos served by the API (SPEC 08)', () => {
+    const { createObjectURL, revokeObjectURL } = URL;
+    const nuevo = { ...ana, _id: 'v1', files: [{ name: 'comp.png', url: '/api/vouchers/v1/image/comp.png' }] };
+    let created;
+
+    /** Routes fetch: the list, then each image (`images[path]` is a status; 200 by default). */
+    const mockApiWithImages = (vouchers, images = {}) => {
+      const fetchMock = vi.fn((url) => {
+        const { pathname } = new URL(url);
+        if (pathname === '/api/vouchers') return Promise.resolve(json({ success: true, data: vouchers }));
+        const status = images[pathname] ?? 200;
+        return Promise.resolve(status === 200 ? new Response(new Blob(['png'], { type: 'image/png' })) : json({}, status));
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      return fetchMock;
+    };
+    const imageCalls = (fetchMock) => fetchMock.mock.calls.filter(([url]) => url.includes('/image/'));
+
+    beforeEach(() => {
+      created = 0;
+      URL.createObjectURL = vi.fn(() => `blob:foto-${++created}`);
+      URL.revokeObjectURL = vi.fn();
+    });
+    afterEach(() => {
+      URL.createObjectURL = createObjectURL;
+      URL.revokeObjectURL = revokeObjectURL;
+    });
+
+    it('loads the thumbnail with the admin token and shows it through an object url', async () => {
+      const fetchMock = mockApiWithImages([nuevo]);
+      const { container } = renderPage();
+      await waitFor(() => expect(container.querySelector('#voucherTableBody img')?.getAttribute('src')).toBe('blob:foto-1'));
+      const [[url, init]] = imageCalls(fetchMock);
+      expect(url).toBe('http://localhost:3000/api/vouchers/v1/image/comp.png');
+      expect(init.headers.Authorization).toBe('Bearer abc');
+    });
+
+    it('the modal shows the photo through its own object url, freed when it closes', async () => {
+      mockApiWithImages([nuevo]);
+      const { container } = renderPage();
+      await waitFor(() => expect(container.querySelector('#voucherTableBody img')?.getAttribute('src')).toBe('blob:foto-1'));
+
+      fireEvent.click(container.querySelector('#voucherTableBody img'));
+      await waitFor(() => expect(container.querySelector('#modalImage')?.getAttribute('src')).toBe('blob:foto-2'));
+      fireEvent.click(container.querySelector('.close-modal-btn'));
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:foto-2');
+      expect(URL.revokeObjectURL).not.toHaveBeenCalledWith('blob:foto-1');
+    });
+
+    it('frees the object urls when the month changes', async () => {
+      mockApiWithImages([nuevo]);
+      const { container } = renderPage();
+      await waitFor(() => expect(container.querySelector('#voucherTableBody img')?.getAttribute('src')).toBe('blob:foto-1'));
+      fireEvent.click(container.querySelector('#prevMonth'));
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:foto-1');
+    });
+
+    it('says «No se pudo cargar la foto.» when the photo does not load', async () => {
+      mockApiWithImages([nuevo], { '/api/vouchers/v1/image/comp.png': 401 });
+      const { container } = renderPage();
+      await waitFor(() => expect(rows(container)[0]?.querySelectorAll('td')[7].textContent).toBe('No se pudo cargar la foto.'));
+      expect(rows(container)[0].querySelector('img')).toBeNull();
+    });
+
+    it('old vouchers with an upload url keep a plain image, without a token request', async () => {
+      const fetchMock = mockApiWithImages([ana]);
+      const { container } = renderPage();
+      await loaded(container);
+      expect(container.querySelector('#voucherTableBody img').getAttribute('src')).toBe('http://localhost:3000/uploads/vouchers/comp.png');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
   });
 });

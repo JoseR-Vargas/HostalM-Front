@@ -12,6 +12,18 @@ export function inquilinoLabel({ nombre, apellido }) {
   return `${String(nombre).trim()} ${String(apellido).trim()}`;
 }
 
+/**
+ * Identity shown fixed in the meter and voucher forms (SPEC 08), from a stay or the tenant profile.
+ * The room is the identifier of the unit ("4", "2A"), as the backend stores it.
+ */
+export const cargaIdentity = ({ nombre, apellido, dni, email, unidad }) => ({
+  nombre: String(nombre ?? ''),
+  apellido: String(apellido ?? ''),
+  dni: String(dni ?? ''),
+  email: String(email ?? ''),
+  habitacion: String(unidad?.identificador ?? ''),
+});
+
 /** "Humberto Primo 3070 Habitación 4": how the property is written on a receipt. */
 export function propiedadLabel(sede, unidad) {
   return `${String(sede.direccion).trim()} ${unidadLabel(unidad)}`;

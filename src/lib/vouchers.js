@@ -29,12 +29,23 @@ export function buildVoucherFormData(data, files) {
   return formData;
 }
 
-/** POST /api/vouchers (multipart). Throws when the server answers with a non-2xx status. */
-export async function sendVoucher(formData) {
+/**
+ * POST /api/vouchers (multipart) with `token`: the tenant's, or the admin's (then `formData` carries `inquilinoId`,
+ * SPEC 08). Throws when the server answers with a non-2xx status; the error carries `status` and the backend
+ * `serverMessage` when there is one.
+ */
+export async function sendVoucher(formData, { token } = {}) {
   const response = await apiFetch(buildApiUrl(getApiBase(), '/api/vouchers'), {
     method: 'POST',
     formData,
+    token,
   });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    const error = new Error(`HTTP ${response.status}`);
+    error.status = response.status;
+    if (typeof body?.message === 'string') error.serverMessage = body.message;
+    throw error;
+  }
   return response.json().catch(() => ({}));
 }

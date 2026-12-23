@@ -11,7 +11,7 @@ const TODAY = new Date().toLocaleDateString('en-CA');
 const RESET_TEXT = 'Contraseña temporal: Ab3dE5gH7j. Copiala ahora; no se vuelve a mostrar.';
 
 /** In-memory stand-in for the admin API of SPEC 05; `requests` records every call. */
-function fakeApi({ failWrites, failList, failDelete } = {}) {
+function fakeApi({ failWrites, failList, failDelete, failCarga } = {}) {
   const db = {
     sedes: [
       { _id: 's1', nombre: 'Hostal Mayelewoo', direccion: 'Calle 1', principal: true, activa: true },
@@ -80,10 +80,15 @@ function fakeApi({ failWrites, failList, failDelete } = {}) {
 
   vi.spyOn(globalThis, 'fetch').mockImplementation((url, init) => {
     const { pathname, searchParams } = new URL(url);
-    const body = init.body ? JSON.parse(init.body) : undefined;
+    // The meter and voucher loads (SPEC 08) are multipart: their FormData is kept as it is.
+    const body = init.body instanceof FormData ? init.body : init.body ? JSON.parse(init.body) : undefined;
     requests.push({ method: init.method, path: pathname + (searchParams.size ? `?${searchParams}` : ''), body, auth: init.headers.Authorization });
 
     if (failWrites && init.method !== 'GET') return reply({ success: false, message: failWrites }, 409);
+    if (init.method === 'POST' && (pathname === '/api/calculos-medidor' || pathname === '/api/vouchers')) {
+      if (failCarga) return reply({ success: false, message: failCarga }, 409);
+      return reply({ success: true, message: 'ok' }, 201);
+    }
     if (init.method === 'GET' && pathname === '/api/inquilinos') {
       if (failList) return reply({ success: false, message: failList }, 500);
       const filtro = searchParams.get('estado');
@@ -220,7 +225,7 @@ describe('Inquilinos', () => {
     renderPage();
     await loaded();
     const actions = (name) => within(row(name)).getAllByRole('button').map((b) => b.textContent);
-    expect(actions('Jennifer Martínez')).toEqual(['Editar', 'Borrar']);
+    expect(actions('Jennifer Martínez')).toEqual(['Editar', 'Cargar medición', 'Cargar voucher', 'Borrar']);
     expect(actions('Ana Paz')).toEqual(['Editar', 'Asignar unidad', 'Descartar', 'Resetear contraseña', 'Borrar']);
     expect(actions('Luis Sosa')).toEqual(['Editar', 'Asignar unidad', 'Descartar', 'Borrar']);
   });
@@ -531,6 +536,81 @@ describe('Inquilinos', () => {
       expect(borrarDialog().classList.contains('show')).toBe(true);
       expect(names()).toEqual(['Jennifer Martínez', 'Ana Paz', 'Luis Sosa']);
       expect(screen.queryByText('Inquilino borrado')).toBeNull();
+    });
+  });
+
+  describe('loads for a confirmed tenant (SPEC 08)', () => {
+    const cargaDialog = () => document.querySelector('#cargaModal');
+    const png = (name) => new File(['x'], name, { type: 'image/png' });
+    const identityValues = () => [...within(cargaDialog()).getByTestId('carga-identity').querySelectorAll('dd')].map((dd) => dd.textContent);
+
+    it('a pending tenant has no load buttons', async () => {
+      fakeApi();
+      renderPage();
+      await loaded();
+      expect(within(row('Ana Paz')).queryByRole('button', { name: /Cargar/ })).toBeNull();
+      expect(within(row('Luis Sosa')).queryByRole('button', { name: /Cargar/ })).toBeNull();
+    });
+
+    it('«Cargar medición» opens the form with the tenant fixed and sends it with the admin token and `inquilinoId`', async () => {
+      const { requests } = fakeApi();
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      renderPage();
+      await loaded();
+      fireEvent.click(screen.getByRole('button', { name: 'Cargar medición de Jennifer Martínez' }));
+
+      expect(cargaDialog().classList.contains('show')).toBe(true);
+      expect(within(cargaDialog()).getByText('Cargar medición', { selector: '#cargaModalTitle' })).toBeTruthy();
+      expect(within(cargaDialog()).getByText('Jennifer Martínez · Habitación 4')).toBeTruthy();
+      expect(identityValues()).toEqual(['Jennifer', 'Martínez', '12.345.678', 'jen@example.com', '4']);
+
+      fireEvent.change(document.querySelector('#medicionAnterior'), { target: { value: '100.0' } });
+      fireEvent.change(document.querySelector('#medicionActual'), { target: { value: '110,5' } });
+      fireEvent.change(document.querySelector('#fotoAnterior'), { target: { files: [png('ant.png')] } });
+      fireEvent.change(document.querySelector('#fotoActual'), { target: { files: [png('act.png')] } });
+      fireEvent.submit(document.querySelector('#calculatorForm'));
+
+      await waitFor(() => expect(document.querySelector('#resultModal').classList.contains('show')).toBe(true));
+      const [carga] = writes(requests);
+      expect([carga.method, carga.path, carga.auth]).toEqual(['POST', '/api/calculos-medidor', 'Bearer abc']);
+      expect(carga.body.get('inquilinoId')).toBe('i1');
+      expect(carga.body.get('consumoCalculado')).toBe('10.5');
+      expect(document.querySelector('#modalAmount').textContent).toBe('10.5 kWh');
+    });
+
+    it('«Cargar voucher» sends with the admin token and `inquilinoId`, and shows a backend rejection', async () => {
+      const { requests } = fakeApi({ failCarga: 'La estadía ya terminó' });
+      Element.prototype.scrollIntoView = vi.fn();
+      renderPage();
+      await loaded();
+      fireEvent.click(screen.getByRole('button', { name: 'Cargar voucher de Jennifer Martínez' }));
+
+      expect(within(cargaDialog()).getByText('Cargar voucher', { selector: '#cargaModalTitle' })).toBeTruthy();
+      expect(within(cargaDialog()).getByText('Jennifer Martínez · Habitación 4')).toBeTruthy();
+      expect(identityValues()).toEqual(['Jennifer', 'Martínez', '12.345.678', 'jen@example.com', '4']);
+
+      fireEvent.change(document.querySelector('#ref4'), { target: { value: '1234' } });
+      fireEvent.change(document.querySelector('#monto'), { target: { value: '50.000' } });
+      await waitFor(() => expect(document.querySelector('[data-hs-file-upload]').dataset.ready).toBe('true'));
+      fireEvent.change(document.querySelector('.dz-hidden-input'), { target: { files: [png('a.png')] } });
+      fireEvent.submit(document.querySelector('#voucherForm'));
+
+      await waitFor(() => expect(document.querySelector('.voucher-banner')?.textContent).toBe('La estadía ya terminó'));
+      const [carga] = writes(requests);
+      expect([carga.method, carga.path, carga.auth]).toEqual(['POST', '/api/vouchers', 'Bearer abc']);
+      expect(carga.body.get('inquilinoId')).toBe('i1');
+      expect(carga.body.get('hab')).toBe('4');
+    });
+
+    it('closing the modal sends nothing and leaves the list as it was', async () => {
+      const { requests } = fakeApi();
+      renderPage();
+      await loaded();
+      fireEvent.click(screen.getByRole('button', { name: 'Cargar medición de Jennifer Martínez' }));
+      fireEvent.click(cargaDialog().querySelector('.carga-close'));
+      expect(cargaDialog().classList.contains('show')).toBe(false);
+      expect(writes(requests)).toEqual([]);
+      expect(names()).toEqual(['Jennifer Martínez', 'Ana Paz', 'Luis Sosa']);
     });
   });
 });

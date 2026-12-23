@@ -114,6 +114,7 @@ const PAGES = [
   { path: '/admin/login', buttons: ['#loginBtn', '.nav-link'] },
   {
     path: '/app/vouchers',
+    tenant: true,
     buttons: ['#submitBtn', '.nav-link'],
     // With previews on screen (one with a very long name): the drop zone and every trash button stay reachable.
     run: async (page) => {
@@ -134,7 +135,7 @@ const PAGES = [
     },
     extraButtons: ['#fotos', '[data-hs-file-upload-remove]'],
   },
-  { path: '/app/medidores', buttons: ['#submitBtn', '.upload-btn'] },
+  { path: '/app/medidores', tenant: true, buttons: ['#submitBtn', '.upload-btn'] },
   {
     path: '/admin/dashboard',
     admin: true,
@@ -255,8 +256,10 @@ for (const viewport of VIEWPORTS) {
     });
 
     for (const pageDef of PAGES) {
-      test(`${pageDef.path} has no horizontal overflow and reachable controls`, async ({ page, mock, signIn }) => {
+      test(`${pageDef.path} has no horizontal overflow and reachable controls`, async ({ page, mock, signIn, tenantSignIn }) => {
         if (pageDef.admin) await signIn();
+        // The tenant forms need the tenant session (SPEC 08).
+        if (pageDef.tenant) await tenantSignIn();
         pageDef.prepare?.(mock);
 
         await page.goto(pageDef.path);

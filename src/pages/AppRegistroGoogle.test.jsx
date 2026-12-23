@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import AppRegistroGoogle from './AppRegistroGoogle';
-import { PERFIL, SEDES, TOKEN_KEY, currentPath, fail, mockApi, ok, renderAt } from './tenantTestUtils';
+import { PERFIL, SEDES, TOKEN_KEY, currentPath, currentSearch, fail, mockApi, ok, renderAt } from './tenantTestUtils';
 
 const GOOGLE = { registroToken: 'reg', nombre: 'Ana', apellido: 'Paz', email: 'ana@gmail.com' };
 const STORAGE_KEY = 'mayelewoo_registro_google';
 
-const renderPage = (state) => renderAt('/app/registro/google', <AppRegistroGoogle />, { state });
+const renderPage = (state, search) => renderAt('/app/registro/google', <AppRegistroGoogle />, { state, search });
 const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Terminar registro' }));
 
 beforeEach(() => {
@@ -93,5 +93,39 @@ describe('AppRegistroGoogle', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('El registro con Google venció; volvé a intentarlo');
     expect(currentPath()).toBe('/app/registro/google');
     expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
+  });
+
+  describe('?volver= (SPEC 08)', () => {
+    it('after «Completá tu perfil» goes back to the form that was opened', async () => {
+      mockApi({
+        'GET /api/sedes/opciones': ok(SEDES),
+        'POST /api/auth/inquilinos/registro/google': ok({ access_token: 'tok', perfil: PERFIL }, 201),
+      });
+      renderPage(GOOGLE, '?volver=%2Fapp%2Fvouchers');
+      await waitFor(() => expect(screen.getByLabelText('Sede').value).toBe('s1'));
+      fireEvent.change(screen.getByLabelText('DNI'), { target: { value: '30111222' } });
+      submit();
+      await waitFor(() => expect(currentPath()).toBe('/app/vouchers'));
+      expect(localStorage.getItem(TOKEN_KEY)).toBe('tok');
+    });
+
+    it('an outside return path ends at /app/perfil', async () => {
+      mockApi({
+        'GET /api/sedes/opciones': ok(SEDES),
+        'POST /api/auth/inquilinos/registro/google': ok({ access_token: 'tok', perfil: PERFIL }, 201),
+      });
+      renderPage(GOOGLE, '?volver=https://otro.sitio');
+      await waitFor(() => expect(screen.getByLabelText('Sede').value).toBe('s1'));
+      fireEvent.change(screen.getByLabelText('DNI'), { target: { value: '30111222' } });
+      submit();
+      await waitFor(() => expect(currentPath()).toBe('/app/perfil'));
+    });
+
+    it('without Google data goes to /app/registro keeping the return path', () => {
+      mockApi({});
+      renderPage(undefined, '?volver=%2Fapp%2Fmedidores');
+      expect(currentPath()).toBe('/app/registro');
+      expect(currentSearch()).toBe('?volver=%2Fapp%2Fmedidores');
+    });
   });
 });

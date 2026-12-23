@@ -7,6 +7,7 @@ import Modal, { ModalTitle } from '../components/Modal';
 import MonthPager from '../components/MonthPager';
 import { cls, PageSection, SectionSubtitle, Spinner } from '../components/ui';
 import { useAuth } from '../auth/useAuth';
+import { PHOTO_LOAD_ERROR, useAdminImage } from '../hooks/useAdminImage';
 import {
   computeCalculoMetrics,
   fetchCalculos,
@@ -43,22 +44,37 @@ const PHOTO_OK = 'rounded-lg border-2 border-[#e9ecef]';
 const PHOTO_FAILED =
   'imagen-error rounded-sm border border-[#f5c6cb] bg-[#f8d7da] px-2.5 py-1.5 text-center text-[0.8rem] text-[#dc3545] italic';
 
-/** Meter photo thumbnail; shows the error state when the image cannot be loaded. */
-function MeterPhoto({ src, alt, onOpen }) {
+const PHOTO_LOADING = 'size-[60px] rounded-lg border-2 border-[#e9ecef] bg-[#f8f9fa]';
+
+/**
+ * Meter photo thumbnail, loaded with the admin token (SPEC 08); says «No se pudo cargar la foto.» when the image
+ * cannot be loaded.
+ */
+function MeterPhoto({ url, alt, token, onOpen }) {
+  const image = useAdminImage(url, token);
   const [failed, setFailed] = useState(false);
 
+  if (image.failed || failed) return <span className={PHOTO_FAILED}>{PHOTO_LOAD_ERROR}</span>;
+  if (!image.src) return <span className={PHOTO_LOADING} />;
   return (
     <img
-      src={failed ? undefined : src}
-      alt={failed ? 'Error al cargar' : alt}
-      className={cls(PHOTO, failed ? PHOTO_FAILED : PHOTO_OK)}
+      src={image.src}
+      alt={alt}
+      className={cls(PHOTO, PHOTO_OK)}
       onClick={onOpen}
       onError={() => setFailed(true)}
     />
   );
 }
 
-function CalculoRow({ calculo, onOpenPhoto }) {
+/** Full photo of the modal; mounted only while it is open, so its object URL is freed when it closes. */
+function ModalPhoto({ url, token }) {
+  const image = useAdminImage(url, token);
+  if (image.failed) return <p className={PHOTO_FAILED}>{PHOTO_LOAD_ERROR}</p>;
+  return <img id="modalImage" className="mx-auto block max-h-[70vh] w-auto max-w-full rounded-lg" src={image.src || undefined} alt="Foto ampliada" />;
+}
+
+function CalculoRow({ calculo, token, onOpenPhoto }) {
   return (
     <Tr>
       <Td>{calculo.nombre}</Td>
@@ -75,8 +91,9 @@ function CalculoRow({ calculo, onOpenPhoto }) {
             hasFoto(calculo, kind) ? (
               <MeterPhoto
                 key={kind}
-                src={getCalculoFotoUrl(calculo._id, kind)}
+                url={getCalculoFotoUrl(calculo._id, kind)}
                 alt={label}
+                token={token}
                 onOpen={() =>
                   onOpenPhoto({
                     url: getCalculoFotoUrl(calculo._id, kind),
@@ -157,7 +174,7 @@ export default function DashboardCalculator() {
         ) : (
           <DataTable id="calculatorTable" bodyId="calculatorTableBody" columns={COLUMNS}>
             {monthCalculos.map((calculo, index) => (
-              <CalculoRow key={calculo._id ?? index} calculo={calculo} onOpenPhoto={setPhoto} />
+              <CalculoRow key={calculo._id ?? index} calculo={calculo} token={token} onOpenPhoto={setPhoto} />
             ))}
           </DataTable>
         )}
@@ -177,7 +194,7 @@ export default function DashboardCalculator() {
         closeClassName="close-modal"
         onBackdropClick={() => setPhoto(null)}
       >
-        <img id="modalImage" className="mx-auto block max-h-[70vh] w-auto max-w-full rounded-lg" src={photo?.url} alt="Foto ampliada" />
+        {photo && <ModalPhoto url={photo.url} token={token} />}
       </Modal>
 
       <div

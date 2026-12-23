@@ -22,32 +22,52 @@ test.describe('old .html URL redirects', () => {
     await expect(page.locator('#contacto')).toBeInViewport();
   });
 
-  const PUBLIC = [
-    ['/login.html', '/admin/login', '.login-title'],
-    ['/login', '/admin/login', '.login-title'],
+  for (const [from, to] of [
+    ['/login.html', '/admin/login'],
+    ['/login', '/admin/login'],
+  ]) {
+    test(`${from} goes to ${to}`, async ({ page }) => {
+      await page.goto(from);
+
+      await expect.poll(() => location(page)).toBe(to);
+      await expect(page.locator('.login-title')).toBeVisible();
+    });
+  }
+
+  // The tenant forms need the tenant session (SPEC 08).
+  const TENANT = [
     ['/vouchers.html', '/app/vouchers', '#voucherForm'],
     ['/vouchers', '/app/vouchers', '#voucherForm'],
     ['/calculator-medidor.html', '/app/medidores', '#calculatorForm'],
     ['/calculator-medidor', '/app/medidores', '#calculatorForm'],
   ];
 
-  for (const [from, to, marker] of PUBLIC) {
-    test(`${from} goes to ${to}`, async ({ page }) => {
+  for (const [from, to, marker] of TENANT) {
+    test(`${from} goes to ${to} for a tenant`, async ({ page, tenantSignIn }) => {
+      await tenantSignIn();
       await page.goto(from);
 
       await expect.poll(() => location(page)).toBe(to);
       await expect(page.locator(marker)).toBeVisible();
     });
+
+    test(`${from} ends on the tenant login, with the way back, without a session`, async ({ page }) => {
+      await page.goto(from);
+
+      await expect.poll(() => location(page)).toBe(`/app/login?volver=${encodeURIComponent(to)}`);
+    });
   }
 
-  test('/vouchers.html?x=1 keeps the query string', async ({ page }) => {
+  test('/vouchers.html?x=1 keeps the query string', async ({ page, tenantSignIn }) => {
+    await tenantSignIn();
     await page.goto('/vouchers.html?x=1');
 
     await expect.poll(() => location(page)).toBe('/app/vouchers?x=1');
     await expect(page.locator('#voucherForm')).toBeVisible();
   });
 
-  test('the ?backend override survives the redirect', async ({ page }) => {
+  test('the ?backend override survives the redirect', async ({ page, tenantSignIn }) => {
+    await tenantSignIn();
     await page.goto('/vouchers.html?backend=local');
 
     await expect.poll(() => location(page)).toBe('/app/vouchers?backend=local');

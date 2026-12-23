@@ -6,6 +6,22 @@ export { expect };
 export const TOKEN_KEY = 'mayelewoo_admin_token';
 export const FAKE_TOKEN = 'fake-e2e-token';
 
+// Tenant session (SPEC 05/08): `/app/medidores` and `/app/vouchers` need it.
+export const TENANT_TOKEN_KEY = 'mayelewoo_inquilino_token';
+export const TENANT_TOKEN = 'fake-e2e-tenant-token';
+
+/** Profile of a confirmed tenant (GET /api/auth/inquilinos/me): its identity is fixed in the forms. */
+export const PERFIL_CONFIRMADO = {
+  nombre: '[TEST] Ana',
+  apellido: 'Prueba',
+  dni: '10000001',
+  email: 'ana.prueba@example.invalid',
+  estado: 'confirmado',
+  sede: { _id: 's1', nombre: 'Hostal Mayelewoo' },
+  unidad: { _id: 'u1', tipo: 'habitacion', identificador: '4' },
+  fechaEntrada: '2026-03-01',
+};
+
 // All tests "live" in the middle of March 2026 (12:00 in Córdoba, UTC-3), so month labels,
 // month filters and "today" are deterministic.
 export const FIXED_NOW = '2026-03-15T15:00:00Z';
@@ -46,6 +62,25 @@ export const test = base.extend({
     { auto: true },
   ],
 
+  /**
+   * `tenantSignIn(perfil?)`: seeds a tenant session before the first page load and answers
+   * GET /api/auth/inquilinos/me with `perfil` (a confirmed tenant by default).
+   */
+  tenantSignIn: async ({ context, mock }, use) => {
+    await use(async (perfil = PERFIL_CONFIRMADO) => {
+      mock.on('GET', '/api/auth/inquilinos/me', { json: { success: true, data: perfil } });
+      await context.addInitScript(
+        ({ key, token }) => {
+          if (!sessionStorage.getItem('__e2e_tenant_signed_in')) {
+            localStorage.setItem(key, token);
+            sessionStorage.setItem('__e2e_tenant_signed_in', '1');
+          }
+        },
+        { key: TENANT_TOKEN_KEY, token: TENANT_TOKEN },
+      );
+    });
+  },
+
   signIn: async ({ context }, use) => {
     await use(async () => {
       // Seed once per tab: after a logout the token must stay gone on the next page load.
@@ -73,5 +108,8 @@ export const ADMIN_PAGES = [
   '/admin/inquilinos',
 ];
 
-export const PUBLIC_PAGES = ['/', '/admin/login', '/app/vouchers', '/app/medidores'];
+export const PUBLIC_PAGES = ['/', '/admin/login'];
+
+/** Tenant pages that need the tenant session (SPEC 08). */
+export const TENANT_PAGES = ['/app/vouchers', '/app/medidores'];
 

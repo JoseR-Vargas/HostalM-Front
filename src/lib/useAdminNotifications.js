@@ -54,7 +54,7 @@ export function useAdminNotifications({ token, intervalMs = POLL_INTERVAL_MS } =
       running = true;
       try {
         const [vouchers, calculos] = await Promise.allSettled([
-          fetchVouchers({ signal: controller.signal }),
+          fetchVouchers({ token, signal: controller.signal }),
           fetchCalculos({ token, signal: controller.signal }),
         ]);
         if (controller.signal.aborted) return;
