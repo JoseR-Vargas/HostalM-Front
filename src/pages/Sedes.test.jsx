@@ -75,6 +75,11 @@ function fakeApi({ conflict } = {}) {
       inquilino.fechaSalida = `${body.fechaSalida}T00:00:00.000Z`;
       return ok(inquilino);
     }
+    match = path.match(/^\/api\/inquilinos\/(\w+)$/);
+    if (init.method === 'DELETE' && match) {
+      db.inquilinos = db.inquilinos.filter((i) => i._id !== match[1]);
+      return ok({ estadiasBorradas: 1, cuentaBorrada: false });
+    }
     match = path.match(/^\/api\/(sedes|unidades|inquilinos)\/(\w+)$/);
     if (init.method === 'PATCH' && match) {
       const item = db[match[1]].find((x) => x._id === match[2]);
@@ -316,6 +321,8 @@ describe('Sedes', () => {
       expect(within(ocupada).queryByRole('button', { name: /Cargar inquilino/ })).toBeNull();
       expect(within(ocupada).getByRole('button', { name: 'Editar inquilino de Habitación 5' })).toBeTruthy();
       expect(within(ocupada).getByRole('button', { name: 'Liberar Habitación 5' })).toBeTruthy();
+      expect(within(ocupada).getByRole('button', { name: 'Borrar inquilino de Habitación 5' }).textContent).toBe('Borrar');
+      expect(within(libre).queryByRole('button', { name: /^Borrar/ })).toBeNull();
       const inactiva = unidadRow(container, 'Apartamento 2A');
       expect(within(inactiva).queryByRole('button', { name: /Cargar inquilino/ })).toBeNull();
     });
@@ -435,6 +442,38 @@ describe('Sedes', () => {
       expect(writes(requests)).toEqual([
         { method: 'POST', path: '/api/inquilinos/i1/liberar', body: { fechaSalida: '2026-12-01' }, auth: 'Bearer abc' },
       ]);
+    });
+
+    it('«Borrar» asks for confirmation; «Cancelar» keeps the tenant (SPEC 06)', async () => {
+      const { requests } = fakeApi();
+      const { container, getByRole } = renderPage();
+      await waitFor(() => expect(cards(container)).toHaveLength(1));
+      const borrarDialog = container.querySelector('#borrarInquilinoModal');
+
+      fireEvent.click(getByRole('button', { name: 'Borrar inquilino de Habitación 5' }));
+      expect(borrarDialog.className).toContain('show');
+      expect(within(borrarDialog).getByText('Jennifer Martínez (DNI 12.345.678)')).toBeTruthy();
+      fireEvent.click(within(borrarDialog).getByRole('button', { name: 'Cancelar' }));
+
+      expect(borrarDialog.className).not.toContain('show');
+      expect(within(unidadRow(container, 'Habitación 5')).getByText('Jennifer Martínez · DNI 12.345.678')).toBeTruthy();
+      expect(writes(requests)).toEqual([]);
+    });
+
+    it('«Borrar definitivamente» deletes the confirmed tenant and the unit shows «Disponible» (SPEC 06)', async () => {
+      const { requests } = fakeApi();
+      const { container, getByRole, getByText } = renderPage();
+      await waitFor(() => expect(cards(container)).toHaveLength(1));
+      const borrarDialog = container.querySelector('#borrarInquilinoModal');
+
+      fireEvent.click(getByRole('button', { name: 'Borrar inquilino de Habitación 5' }));
+      fireEvent.click(within(borrarDialog).getByRole('button', { name: 'Borrar definitivamente' }));
+
+      await waitFor(() => expect(within(unidadRow(container, 'Habitación 5')).getByText('Disponible')).toBeTruthy());
+      expect(borrarDialog.className).not.toContain('show');
+      expect(getByText('Inquilino borrado').dataset.tone).toBe('success');
+      expect(within(unidadRow(container, 'Habitación 5')).getByRole('button', { name: 'Cargar inquilino en Habitación 5' })).toBeTruthy();
+      expect(writes(requests)).toEqual([{ method: 'DELETE', path: '/api/inquilinos/i1', body: undefined, auth: 'Bearer abc' }]);
     });
 
     it('shows the backend message when deactivating an occupied unit', async () => {

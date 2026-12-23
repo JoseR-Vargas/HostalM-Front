@@ -11,7 +11,7 @@ const TODAY = new Date().toLocaleDateString('en-CA');
 const RESET_TEXT = 'Contraseña temporal: Ab3dE5gH7j. Copiala ahora; no se vuelve a mostrar.';
 
 /** In-memory stand-in for the admin API of SPEC 05; `requests` records every call. */
-function fakeApi({ failWrites, failList } = {}) {
+function fakeApi({ failWrites, failList, failDelete } = {}) {
   const db = {
     sedes: [
       { _id: 's1', nombre: 'Hostal Mayelewoo', direccion: 'Calle 1', principal: true, activa: true },
@@ -121,6 +121,11 @@ function fakeApi({ failWrites, failList } = {}) {
     match = pathname.match(/^\/api\/inquilinos\/(\w+)\/reset-password$/);
     if (init.method === 'POST' && match) return ok({ passwordTemporal: 'Ab3dE5gH7j' });
     match = pathname.match(/^\/api\/inquilinos\/(\w+)$/);
+    if (init.method === 'DELETE' && match) {
+      if (failDelete) return reply({ success: false, message: failDelete }, 409);
+      db.inquilinos = db.inquilinos.filter((i) => i._id !== match[1]);
+      return reply({ success: true, message: 'Inquilino borrado', data: { estadiasBorradas: 1, cuentaBorrada: true } });
+    }
     if (init.method === 'PATCH' && match) {
       const inquilino = db.inquilinos.find((i) => i._id === match[1]);
       const { sedeId, unidadId, ...rest } = body;
@@ -215,9 +220,9 @@ describe('Inquilinos', () => {
     renderPage();
     await loaded();
     const actions = (name) => within(row(name)).getAllByRole('button').map((b) => b.textContent);
-    expect(actions('Jennifer Martínez')).toEqual(['Editar']);
-    expect(actions('Ana Paz')).toEqual(['Editar', 'Asignar unidad', 'Descartar', 'Resetear contraseña']);
-    expect(actions('Luis Sosa')).toEqual(['Editar', 'Asignar unidad', 'Descartar']);
+    expect(actions('Jennifer Martínez')).toEqual(['Editar', 'Borrar']);
+    expect(actions('Ana Paz')).toEqual(['Editar', 'Asignar unidad', 'Descartar', 'Resetear contraseña', 'Borrar']);
+    expect(actions('Luis Sosa')).toEqual(['Editar', 'Asignar unidad', 'Descartar', 'Borrar']);
   });
 
   it('filters by «Pendientes», «Confirmados» and «Todos»', async () => {
@@ -471,5 +476,61 @@ describe('Inquilinos', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Resetear contraseña de Ana Paz' }));
     expect(screen.queryByText(RESET_TEXT)).toBeNull();
+  });
+
+  describe('«Borrar» (SPEC 06)', () => {
+    const borrarDialog = () => document.querySelector('#borrarInquilinoModal');
+
+    it('opens the confirmation with name and DNI; «Cancelar» keeps the tenant', async () => {
+      const { requests } = fakeApi();
+      renderPage();
+      await loaded();
+      fireEvent.click(screen.getByRole('button', { name: 'Borrar Ana Paz' }));
+
+      expect(borrarDialog().classList.contains('show')).toBe(true);
+      expect(within(borrarDialog()).getByText('Ana Paz (DNI 30111222)')).toBeTruthy();
+      fireEvent.click(within(borrarDialog()).getByRole('button', { name: 'Cancelar' }));
+
+      expect(borrarDialog().classList.contains('show')).toBe(false);
+      expect(names()).toEqual(['Jennifer Martínez', 'Ana Paz', 'Luis Sosa']);
+      expect(writes(requests)).toEqual([]);
+    });
+
+    it('«Borrar definitivamente» deletes a pending tenant, removes it from the list and says so', async () => {
+      const { requests } = fakeApi();
+      renderPage();
+      await loaded();
+      fireEvent.click(screen.getByRole('button', { name: 'Borrar Ana Paz' }));
+      fireEvent.click(within(borrarDialog()).getByRole('button', { name: 'Borrar definitivamente' }));
+
+      await waitFor(() => expect(names()).toEqual(['Jennifer Martínez', 'Luis Sosa']));
+      expect(borrarDialog().classList.contains('show')).toBe(false);
+      expect(screen.getByText('Inquilino borrado').dataset.tone).toBe('success');
+      expect(writes(requests)).toEqual([{ method: 'DELETE', path: '/api/inquilinos/i2', body: undefined, auth: 'Bearer abc' }]);
+    });
+
+    it('deletes a confirmed tenant too', async () => {
+      const { requests } = fakeApi();
+      renderPage();
+      await loaded();
+      fireEvent.click(screen.getByRole('button', { name: 'Borrar Jennifer Martínez' }));
+      fireEvent.click(within(borrarDialog()).getByRole('button', { name: 'Borrar definitivamente' }));
+
+      await waitFor(() => expect(names()).toEqual(['Ana Paz', 'Luis Sosa']));
+      expect(writes(requests).map((r) => [r.method, r.path])).toEqual([['DELETE', '/api/inquilinos/i1']]);
+    });
+
+    it('shows the API message in the modal and keeps the tenant in the list', async () => {
+      fakeApi({ failDelete: 'La estadía ya terminó' });
+      renderPage();
+      await loaded();
+      fireEvent.click(screen.getByRole('button', { name: 'Borrar Ana Paz' }));
+      fireEvent.click(within(borrarDialog()).getByRole('button', { name: 'Borrar definitivamente' }));
+
+      expect((await within(borrarDialog()).findByRole('alert')).textContent).toBe('La estadía ya terminó');
+      expect(borrarDialog().classList.contains('show')).toBe(true);
+      expect(names()).toEqual(['Jennifer Martínez', 'Ana Paz', 'Luis Sosa']);
+      expect(screen.queryByText('Inquilino borrado')).toBeNull();
+    });
   });
 });

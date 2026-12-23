@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import AdminHeader from '../components/AdminHeader';
+import BorrarInquilinoModal from '../components/BorrarInquilinoModal';
 import Footer from '../components/Footer';
 import Modal, { ModalTitle } from '../components/Modal';
 import { Banner, Button, Field, PageSection, Spinner } from '../components/ui';
@@ -96,6 +97,9 @@ export default function Sedes() {
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
   const [saving, setSaving] = useState(false);
+  // «Borrar» (SPEC 06) has its own confirmation modal.
+  const [borrando, setBorrando] = useState(null);
+  const [notice, setNotice] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -114,12 +118,23 @@ export default function Sedes() {
   const shown = useMemo(() => visibleSedes(sedes, showInactive), [sedes, showInactive]);
 
   const openModal = (next, initialValues) => {
+    setNotice('');
     setModal(next);
     setValues(initialValues ?? emptyForm(next.kind));
     setErrors({});
     setServerError('');
   };
   const closeModal = () => setModal(null);
+
+  const openBorrar = (inquilino) => {
+    setNotice('');
+    setBorrando(inquilino);
+  };
+  const handleBorrado = async () => {
+    setBorrando(null);
+    setNotice('Inquilino borrado');
+    await load();
+  };
 
   const handleChange = (field) => (event) => setValues((prev) => ({ ...prev, [field]: event.target.value }));
 
@@ -188,6 +203,11 @@ export default function Sedes() {
             </label>
           </div>
 
+          {notice && (
+            <Banner tone="success" className="p-4">
+              {notice}
+            </Banner>
+          )}
           {actionError && (
             <Banner tone="error" role="alert" className="p-4">
               {actionError}
@@ -282,6 +302,15 @@ export default function Sedes() {
                                 onClick={() => openModal({ kind: 'liberar', mode: 'create', id: inquilino._id, inquilino })}
                               >
                                 Liberar
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                aria-label={`Borrar inquilino de ${label}`}
+                                onClick={() => openBorrar(inquilino)}
+                              >
+                                Borrar
                               </Button>
                             </>
                           )}
@@ -438,6 +467,8 @@ export default function Sedes() {
           )}
         </form>
       </Modal>
+
+      <BorrarInquilinoModal token={token} inquilino={borrando} onClose={() => setBorrando(null)} onDeleted={handleBorrado} />
 
       <Footer />
     </>

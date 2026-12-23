@@ -71,13 +71,14 @@ Las páginas de inquilinos viven bajo `/app` y las del admin bajo `/admin`, para
 | `/admin/calcular-pago` | Calculadora de pago de electricidad | Admin |
 | `/admin/comprobante-pago` | Comprobante de alquiler (PDF, opcionalmente enviado por email) | Admin |
 | `/admin/comprobante-servicios` | Comprobante de servicios (PDF, opcionalmente enviado por email) | Admin |
-| `/admin/sedes` | Sedes, unidades e inquilinos | Admin |
-| `/admin/inquilinos` | Inquilinos vigentes con filtro «Todos» / «Pendientes» / «Confirmados»: «Agregar inquilino», «Editar» (incluida la fecha de registro), «Asignar unidad» y «Descartar» a los pendientes, «Resetear contraseña» a los que tienen cuenta | Admin |
+| `/admin/sedes` | Sedes, unidades e inquilinos: «Cargar inquilino» en las unidades libres; «Editar inquilino», «Liberar» y «Borrar» en las ocupadas | Admin |
+| `/admin/inquilinos` | Inquilinos vigentes con filtro «Todos» / «Pendientes» / «Confirmados»: «Agregar inquilino», «Editar» (incluida la fecha de registro), «Asignar unidad» y «Descartar» a los pendientes, «Resetear contraseña» a los que tienen cuenta, y «Borrar» en cada fila | Admin |
 
 - **URLs antiguas:** las rutas anteriores a la SPEC 04 (`/vouchers`, `/calculator-medidor`, `/login`, `/dashboard`, `/sedes`...), sus variantes `.html` y `/index.html` redirigen a la ruta nueva conservando `?query` y `#hash`. Los links que ya se mandaron a los inquilinos siguen funcionando.
 - **Páginas eliminadas:** `/contadores-luz` y `/dashboard-luz` (con o sin `.html`) eran páginas huérfanas; redirigen a `/`.
 - Cualquier ruta desconocida redirige a `/`.
 - Las rutas Admin requieren sesión; sin token redirigen a `/admin/login`.
+- **Borrar inquilinos (SPEC 06):** «Borrar» abre el modal «Borrar inquilino» con nombre, apellido y DNI, y la advertencia «Se borran sus estadías y su cuenta. No se puede deshacer.». «Borrar definitivamente» llama a `DELETE /api/inquilinos/:id` con el token del admin (`borrarInquilino` en `src/lib/inquilinos.js`), cierra el modal, muestra «Inquilino borrado» y recarga la lista: el inquilino sale de `/admin/inquilinos` y su unidad queda «Disponible» en `/admin/sedes`. Si la API responde un error, su `message` se muestra dentro del modal. El botón queda deshabilitado mientras espera la respuesta. «Liberar» y «Descartar» no cambian: guardan la estadía como historial. El modal es `src/components/BorrarInquilinoModal.jsx`, el mismo en las dos páginas.
 - **Comprobantes por email:** los dos formularios de comprobante tienen «Correo destinatario» y «Correo destinatario 2 (opcional)». El PDF siempre se descarga; si hay al menos un correo, ese mismo PDF se envía a `POST /api/comprobantes/enviar` con el token del admin (ver la spec `specs/01-envio-comprobantes-por-email.md` del backend). Si el envío falla, la descarga ya ocurrió y se muestra un aviso.
 
 ## Configuración de la API
