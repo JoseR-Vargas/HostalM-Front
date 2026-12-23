@@ -93,6 +93,9 @@ export const updateInquilino = (token, id, body) =>
 export const liberarInquilino = (token, id, { fechaSalida }) =>
   request(`${INQUILINOS_PATH}/${id}/liberar`, { method: 'POST', json: { fechaSalida }, token });
 
+/** Deletes the person of a current stay: its account and every stay (SPEC 06). Resolves with `{ estadiasBorradas, cuentaBorrada }`. */
+export const borrarInquilino = (token, id) => request(`${INQUILINOS_PATH}/${id}`, { method: 'DELETE', token });
+
 /** Current stays for the admin list (SPEC 05); `estado`: `pendiente`, `confirmado` or empty for all. */
 export const fetchInquilinos = (token, estado) =>
   request(estado ? `${INQUILINOS_PATH}?estado=${estado}` : INQUILINOS_PATH, { token });

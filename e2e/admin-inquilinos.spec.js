@@ -1,97 +1,5 @@
+import { installAdminApi } from './support/admin-api.js';
 import { expect, FAKE_TOKEN, test } from './support/fixtures.js';
-
-/** Stateful stand-in for the admin tenant API of SPEC 05: one sede, an occupied room, a free apartment. */
-function installAdminApi(mock) {
-  const sedes = [{ _id: 's1', nombre: 'Hostal Mayelewoo', direccion: 'Humberto Primo 3070', principal: true, activa: true }];
-  const unidades = [
-    { _id: 'u1', sede: 's1', tipo: 'habitacion', identificador: '4', activa: true },
-    { _id: 'u2', sede: 's1', tipo: 'apartamento', identificador: '2A', activa: true },
-  ];
-  const inquilinos = [
-    {
-      _id: 'i1',
-      nombre: 'Jennifer',
-      apellido: 'Martínez',
-      dni: '12.345.678',
-      email: 'jen@example.com',
-      sede: 's1',
-      unidad: 'u1',
-      fechaEntrada: '2025-03-01T00:00:00.000Z',
-      fechaSalida: null,
-      tieneCuenta: false,
-    },
-    {
-      _id: 'i2',
-      nombre: 'Ana',
-      apellido: 'Paz',
-      dni: '30111222',
-      email: 'ana@example.com',
-      sede: 's1',
-      unidad: null,
-      fechaEntrada: '2026-03-15T00:00:00.000Z',
-      fechaSalida: null,
-      tieneCuenta: true,
-    },
-  ];
-  const vigentes = () => inquilinos.filter((i) => !i.fechaSalida);
-  const estado = (i) => (i.unidad ? 'confirmado' : 'pendiente');
-  const populate = (i) => {
-    const sede = sedes.find((s) => s._id === i.sede);
-    const unidad = unidades.find((u) => u._id === i.unidad);
-    return {
-      ...i,
-      estado: estado(i),
-      sede: sede ? { _id: sede._id, nombre: sede.nombre } : null,
-      unidad: unidad ? { _id: unidad._id, tipo: unidad.tipo, identificador: unidad.identificador } : null,
-    };
-  };
-  const idAt = (request, index) => request.path.split('/')[index];
-  const ok = (data, status = 200) => ({ status, json: { success: true, message: 'ok', data } });
-
-  mock.on('GET', '/api/inquilinos', (request) => {
-    const filtro = new URLSearchParams(request.search).get('estado');
-    return ok(vigentes().filter((i) => !filtro || estado(i) === filtro).map(populate));
-  });
-  mock.on('GET', '/api/sedes', () =>
-    ok(
-      sedes.map((s) => ({
-        ...s,
-        unidades: unidades
-          .filter((u) => u.sede === s._id)
-          .map((u) => ({ ...u, inquilino: vigentes().find((i) => i.unidad === u._id) ?? null })),
-      })),
-    ),
-  );
-  mock.on('POST', '/api/inquilinos', (request) => {
-    const { sedeId, unidadId, ...rest } = request.json;
-    const inquilino = {
-      _id: `i${inquilinos.length + 1}`,
-      ...rest,
-      sede: sedeId,
-      unidad: unidadId ?? null,
-      fechaEntrada: `${rest.fechaEntrada}T00:00:00.000Z`,
-      fechaSalida: null,
-      tieneCuenta: false,
-    };
-    inquilinos.push(inquilino);
-    return ok(populate(inquilino), 201);
-  });
-  mock.on('PATCH', '/api/inquilinos/:id', (request) => {
-    const inquilino = inquilinos.find((i) => i._id === idAt(request, 3));
-    const { sedeId, unidadId, ...rest } = request.json;
-    Object.assign(inquilino, rest);
-    if (rest.fechaEntrada) inquilino.fechaEntrada = `${rest.fechaEntrada}T00:00:00.000Z`;
-    if (sedeId) inquilino.sede = sedeId;
-    if (unidadId) inquilino.unidad = unidadId;
-    return ok(populate(inquilino));
-  });
-  mock.on('POST', '/api/inquilinos/:id/liberar', (request) => {
-    const inquilino = inquilinos.find((i) => i._id === idAt(request, 3));
-    inquilino.fechaSalida = request.json.fechaSalida;
-    return ok(inquilino);
-  });
-  mock.on('POST', '/api/inquilinos/:id/reset-password', () => ok({ passwordTemporal: 'Ab3dE5gH7j' }));
-}
 
 const row = (page, name) => page.locator('#inquilinosTable tbody tr').filter({ hasText: name });
 const modal = (page) => page.locator('#inquilinosModal');
@@ -177,5 +85,44 @@ test.describe('/admin/inquilinos (SPEC 05)', () => {
     ]);
     expect(writes.every((r) => r.headers.authorization === `Bearer ${FAKE_TOKEN}`)).toBe(true);
     expect(mock.calls('GET', '/api/inquilinos').map((r) => r.search)).toContain('?estado=pendiente');
+  });
+
+  test('«Borrar» deletes a pending tenant after the confirmation; «Cancelar» deletes nothing (SPEC 06)', async ({ page, mock, signIn }) => {
+    installAdminApi(mock);
+    await signIn();
+    await page.goto('/admin/inquilinos');
+    const borrar = page.locator('#borrarInquilinoModal');
+
+    await page.getByRole('button', { name: 'Borrar Ana Paz' }).click();
+    await expect(borrar.locator('#borrarInquilinoModalTitle')).toHaveText('Borrar inquilino');
+    await expect(borrar).toContainText('Ana Paz (DNI 30111222)');
+    await expect(borrar).toContainText('Se borran sus estadías y su cuenta. No se puede deshacer.');
+    await borrar.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(borrar).toBeHidden();
+    await expect(row(page, 'Ana Paz')).toHaveCount(1);
+    expect(mock.calls('DELETE', '/api/inquilinos/:id')).toHaveLength(0);
+
+    await page.getByRole('button', { name: 'Borrar Ana Paz' }).click();
+    await borrar.getByRole('button', { name: 'Borrar definitivamente' }).click();
+    await expect(page.getByText('Inquilino borrado')).toBeVisible();
+    await expect(borrar).toBeHidden();
+    await expect(row(page, 'Ana Paz')).toHaveCount(0);
+    await expect(row(page, 'Jennifer Martínez')).toHaveCount(1);
+
+    const deletes = mock.calls('DELETE', '/api/inquilinos/:id');
+    expect(deletes.map((r) => r.path)).toEqual(['/api/inquilinos/i2']);
+    expect(deletes[0].headers.authorization).toBe(`Bearer ${FAKE_TOKEN}`);
+  });
+
+  test('a failed deletion shows the API message in the modal and keeps the tenant (SPEC 06)', async ({ page, mock, signIn }) => {
+    installAdminApi(mock);
+    mock.on('DELETE', '/api/inquilinos/:id', { status: 409, json: { success: false, message: 'La estadía ya terminó' } });
+    await signIn();
+    await page.goto('/admin/inquilinos');
+
+    await page.getByRole('button', { name: 'Borrar Ana Paz' }).click();
+    await page.locator('#borrarInquilinoModal').getByRole('button', { name: 'Borrar definitivamente' }).click();
+    await expect(page.locator('#borrarInquilinoModal').getByRole('alert')).toHaveText('La estadía ya terminó');
+    await expect(row(page, 'Ana Paz')).toHaveCount(1);
   });
 });

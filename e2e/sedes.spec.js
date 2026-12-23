@@ -1,3 +1,4 @@
+import { installAdminApi } from './support/admin-api.js';
 import { expect, FAKE_TOKEN, test } from './support/fixtures.js';
 
 const PAGE = '/admin/sedes';
@@ -81,5 +82,31 @@ test.describe('sedes', () => {
     await page.getByRole('button', { name: 'Guardar' }).click();
 
     await expect(page.locator('#sedesModal').getByRole('alert')).toHaveText('Ya existe Apartamento 2A en esta sede');
+  });
+
+  test('«Borrar» deletes a confirmed tenant and frees the unit; «Cancelar» deletes nothing (SPEC 06)', async ({ page, mock, signIn }) => {
+    installAdminApi(mock);
+    await signIn();
+    await page.goto(PAGE);
+    const unidad = page.locator('li').filter({ hasText: 'Habitación 4' });
+    const borrar = page.locator('#borrarInquilinoModal');
+    await expect(unidad).toContainText('Jennifer Martínez · DNI 12.345.678');
+
+    await unidad.getByRole('button', { name: 'Borrar inquilino de Habitación 4' }).click();
+    await expect(borrar).toContainText('Jennifer Martínez (DNI 12.345.678)');
+    await borrar.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(borrar).toBeHidden();
+    await expect(unidad).toContainText('Jennifer Martínez');
+    expect(mock.calls('DELETE', '/api/inquilinos/:id')).toHaveLength(0);
+
+    await unidad.getByRole('button', { name: 'Borrar inquilino de Habitación 4' }).click();
+    await borrar.getByRole('button', { name: 'Borrar definitivamente' }).click();
+    await expect(page.getByText('Inquilino borrado')).toBeVisible();
+    await expect(unidad).toContainText('Disponible');
+    await expect(unidad.getByRole('button', { name: 'Cargar inquilino en Habitación 4' })).toBeVisible();
+
+    const deletes = mock.calls('DELETE', '/api/inquilinos/:id');
+    expect(deletes.map((r) => r.path)).toEqual(['/api/inquilinos/i1']);
+    expect(deletes[0].headers.authorization).toBe(`Bearer ${FAKE_TOKEN}`);
   });
 });

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import AdminHeader from '../components/AdminHeader';
+import BorrarInquilinoModal from '../components/BorrarInquilinoModal';
 import { DataTable, EmptyState, Td, Tr } from '../components/DataTable';
 import Footer from '../components/Footer';
 import Modal, { ModalTitle } from '../components/Modal';
@@ -121,6 +122,9 @@ export default function Inquilinos() {
   const [serverError, setServerError] = useState('');
   const [saving, setSaving] = useState(false);
   const [passwordTemporal, setPasswordTemporal] = useState('');
+  // «Borrar» (SPEC 06) has its own confirmation modal.
+  const [borrando, setBorrando] = useState(null);
+  const [notice, setNotice] = useState('');
 
   // Only the latest load is shown when the filter changes quickly.
   const loadId = useRef(0);
@@ -144,6 +148,7 @@ export default function Inquilinos() {
   }, [load]);
 
   const openModal = (next, initialValues = {}) => {
+    setNotice('');
     setModal(next);
     setValues(initialValues);
     setErrors({});
@@ -153,6 +158,16 @@ export default function Inquilinos() {
   const closeModal = () => {
     setModal(null);
     setPasswordTemporal('');
+  };
+
+  const openBorrar = (inquilino) => {
+    setNotice('');
+    setBorrando(inquilino);
+  };
+  const handleBorrado = async () => {
+    setBorrando(null);
+    setNotice('Inquilino borrado');
+    await load();
   };
 
   const handleChange = (field) => (event) => {
@@ -233,6 +248,11 @@ export default function Inquilinos() {
             </Button>
           </div>
 
+          {notice && (
+            <Banner tone="success" className="p-4">
+              {notice}
+            </Banner>
+          )}
           {status === 'loading' && <Spinner />}
           {status === 'error' && (
             <Banner tone="error" role="alert" className="p-4">
@@ -300,6 +320,9 @@ export default function Inquilinos() {
                             Resetear contraseña
                           </Button>
                         )}
+                        <Button type="button" variant="secondary" size="sm" aria-label={`Borrar ${nombre}`} onClick={() => openBorrar(inquilino)}>
+                          Borrar
+                        </Button>
                       </span>
                     </Td>
                   </Tr>
@@ -445,6 +468,8 @@ export default function Inquilinos() {
           )}
         </form>
       </Modal>
+
+      <BorrarInquilinoModal token={token} inquilino={borrando} onClose={() => setBorrando(null)} onDeleted={handleBorrado} />
 
       <Footer />
     </>

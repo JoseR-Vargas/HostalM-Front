@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ESTADO_LABELS,
+  borrarInquilino,
   buildReceiptOptions,
   createInquilino,
   createInquilinoAdmin,
@@ -114,6 +115,30 @@ describe('API calls', () => {
     expect(init.method).toBe(method);
     expect(init.headers.Authorization).toBe('Bearer abc');
     expect(JSON.parse(init.body)).toEqual(payload);
+  });
+
+  it('borrarInquilino sends DELETE /api/inquilinos/:id with the token and no body (SPEC 06)', async () => {
+    const data = { estadiasBorradas: 2, cuentaBorrada: true };
+    const fetch = mockFetch(json({ success: true, message: 'Inquilino borrado', data }));
+
+    await expect(borrarInquilino('abc', 'i1')).resolves.toEqual(data);
+
+    const [url, init] = fetch.mock.calls[0];
+    expect([url, init.method, init.headers.Authorization, init.body]).toEqual([
+      `${BASE}/api/inquilinos/i1`,
+      'DELETE',
+      'Bearer abc',
+      undefined,
+    ]);
+  });
+
+  it.each([
+    [404, 'Inquilino no encontrado'],
+    [409, 'La estadía ya terminó'],
+  ])('borrarInquilino rejects with the backend message on %s', async (status, message) => {
+    mockFetch(json({ success: false, message }, status));
+
+    await expect(borrarInquilino('abc', 'i1')).rejects.toMatchObject({ message, status });
   });
 
   it('rejects with the backend message on 409', async () => {
