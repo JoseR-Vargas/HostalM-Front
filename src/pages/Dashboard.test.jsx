@@ -302,6 +302,26 @@ describe('Dashboard', () => {
       expect(rows(container)[0].querySelector('img')).toBeNull();
     });
 
+    it('a file served by the API with a non-image extension never becomes a plain link: it is fetched with the token', async () => {
+      const heic = { ...ana, _id: '1', files: [{ name: 'pago.heic', url: '/api/vouchers/1/image/pago.heic' }] };
+      const fetchMock = mockApiWithImages([heic]);
+      const { container } = renderPage();
+      await waitFor(() => expect(imageCalls(fetchMock)).toHaveLength(1));
+      const [[url, init]] = imageCalls(fetchMock);
+      expect(url).toBe('http://localhost:3000/api/vouchers/1/image/pago.heic');
+      expect(init.headers.Authorization).toBe('Bearer abc');
+      const apiLinks = () => [...container.querySelectorAll('a[href]')].filter((a) => a.getAttribute('href').includes('/api/'));
+      expect(apiLinks()).toEqual([]);
+
+      // A format the browser cannot draw falls back to a link to the downloaded copy, not to the API.
+      await waitFor(() => expect(container.querySelector('#voucherTableBody img')?.getAttribute('src')).toBe('blob:foto-1'));
+      fireEvent.error(container.querySelector('#voucherTableBody img'));
+      const link = rows(container)[0].querySelectorAll('td')[7].querySelector('a');
+      expect(link.textContent).toBe('pago.heic');
+      expect(link.getAttribute('href')).toBe('blob:foto-1');
+      expect(apiLinks()).toEqual([]);
+    });
+
     it('old vouchers with an upload url keep a plain image, without a token request', async () => {
       const fetchMock = mockApiWithImages([ana]);
       const { container } = renderPage();

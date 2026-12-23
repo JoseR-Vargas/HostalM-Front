@@ -6,8 +6,23 @@ import { PATHS, TENANT_SCOPE } from '../app/paths';
  */
 export const VOLVER_PARAM = 'volver';
 
+// Placeholder origin used only to resolve `.` / `..` segments of a path; never navigated to.
+const RESOLVE_ORIGIN = 'https://x.invalid';
+
 export function safeVolver(value) {
-  return typeof value === 'string' && value.startsWith(`${TENANT_SCOPE}/`) ? value : PATHS.appPerfil;
+  // Only a same-origin absolute path: no scheme, no `//host`, no backslashes (browsers read them as slashes).
+  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) {
+    return PATHS.appPerfil;
+  }
+  let url;
+  try {
+    url = new URL(value, RESOLVE_ORIGIN);
+  } catch {
+    return PATHS.appPerfil;
+  }
+  // The resolved path decides: `/app/../admin` is `/admin`.
+  if (url.origin !== RESOLVE_ORIGIN || !url.pathname.startsWith(`${TENANT_SCOPE}/`)) return PATHS.appPerfil;
+  return `${url.pathname}${url.search}${url.hash}`;
 }
 
 /** `?volver=...` for a return path, or `''` when it is the default destination (or not allowed). */

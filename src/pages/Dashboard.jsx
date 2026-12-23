@@ -7,6 +7,7 @@ import MonthPager from '../components/MonthPager';
 import { cls, PageSection, SectionSubtitle, TABLE_LINK } from '../components/ui';
 import { useAuth } from '../auth/useAuth';
 import { PHOTO_LOAD_ERROR, useAdminImage } from '../hooks/useAdminImage';
+import { needsAdminToken } from '../lib/adminImages';
 import { getApiBase } from '../lib/apiConfig';
 import { useMonthPager } from '../lib/useMonthPager';
 import {
@@ -27,7 +28,8 @@ const PHOTO_ERROR = 'photo-error text-[0.8rem] text-[#dc3545] italic';
 
 /**
  * Image file: a clickable thumbnail. An image served by the API is loaded with the admin token (SPEC 08) and says
- * «No se pudo cargar la foto.» when it fails; a legacy upload URL becomes a text link if it cannot be loaded.
+ * «No se pudo cargar la foto.» when it fails. When the browser cannot draw it, it becomes a text link: to the
+ * downloaded copy (object URL) for an API file, to the URL itself for a legacy upload.
  */
 function ImageThumbnail({ file, index, token, onOpen }) {
   const [failed, setFailed] = useState(false);
@@ -50,7 +52,7 @@ function ImageThumbnail({ file, index, token, onOpen }) {
         onError={() => setFailed(true)}
       />
       {failed && (
-        <a href={file.url} target="_blank" rel="noopener" className={cls(TABLE_LINK, 'hover:text-shadow-none')}>
+        <a href={image.src} target="_blank" rel="noopener" className={cls(TABLE_LINK, 'hover:text-shadow-none')}>
           {fileLabel(file, index)}
         </a>
       )}
@@ -95,7 +97,8 @@ function VoucherRow({ voucher, apiBase, token, onOpenImage }) {
         {files.length === 0
           ? '—'
           : files.map((file, index) =>
-              isImageFile(file.name) && file.url ? (
+              // A file served by the API needs the admin token: it is always fetched, never a plain link (SPEC 08).
+              file.url && (isImageFile(file.name) || needsAdminToken(file.url)) ? (
                 <ImageThumbnail key={index} file={file} index={index} token={token} onOpen={onOpenImage} />
               ) : (
                 <FileLink key={index} file={file} index={index} />

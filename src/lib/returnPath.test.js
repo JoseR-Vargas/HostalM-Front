@@ -7,6 +7,32 @@ describe('safeVolver (SPEC 08)', () => {
     expect(safeVolver('/app/vouchers')).toBe('/app/vouchers');
   });
 
+  it('rejects other origins, malformed paths and paths that resolve outside /app/', () => {
+    for (const value of [
+      '//evil.com',
+      '/app%2F..',
+      '/app\\evil.com',
+      '\\\\evil.com',
+      '/appx',
+      '/app',
+      '/APP/medidores',
+      ' /app/medidores',
+      'javascript:alert(1)',
+      'https://otro.sitio',
+      null,
+      '',
+      '/app/../admin',
+      '/app/./../../admin',
+    ]) {
+      expect(safeVolver(value)).toBe('/app/perfil');
+    }
+  });
+
+  it('keeps the query and the hash of an allowed path', () => {
+    expect(safeVolver('/app/vouchers?x=1#top')).toBe('/app/vouchers?x=1#top');
+    expect(safeVolver('/app/./medidores')).toBe('/app/medidores');
+  });
+
   it('sends anything else to /app/perfil', () => {
     for (const value of [
       'https://otro.sitio',
