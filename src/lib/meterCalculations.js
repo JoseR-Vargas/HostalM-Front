@@ -1,6 +1,5 @@
 import { apiFetch } from './apiClient';
 import { buildApiUrl, getApiBase } from './apiConfig';
-import { getToken } from '../auth/tokenStorage';
 import { PRICE_PER_KWH } from './constants';
 import {
   calculateConsumo,
@@ -110,19 +109,24 @@ function buildFormData(calculation) {
 }
 
 /**
- * POST /api/calculos-medidor (multipart). Sends the admin token when one exists.
- * Throws an Error with a user-facing detail when the server rejects the data.
+ * POST /api/calculos-medidor (multipart) with `token`: the tenant's, or the admin's plus the `inquilinoId` of the
+ * stay it loads for (SPEC 08). The backend takes the identity from the stay and ignores the one in the body.
+ * Throws an Error with a user-facing detail (and the HTTP `status`) when the server rejects the data.
  */
-export async function submitMeterCalculation(calculation) {
+export async function submitMeterCalculation(calculation, { token, inquilinoId } = {}) {
+  const formData = buildFormData(calculation);
+  if (inquilinoId) formData.append('inquilinoId', inquilinoId);
   const response = await apiFetch(buildApiUrl(getApiBase(), '/api/calculos-medidor'), {
     method: 'POST',
-    formData: buildFormData(calculation),
-    token: getToken(),
+    formData,
+    token,
   });
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({ message: 'Error desconocido' }));
-    throw new Error(errorData.message || `Error del servidor: ${response.status}`);
+    const error = new Error(errorData.message || `Error del servidor: ${response.status}`);
+    error.status = response.status;
+    throw error;
   }
 
   const result = await response.json();

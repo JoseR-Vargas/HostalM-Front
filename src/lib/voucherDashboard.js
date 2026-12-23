@@ -42,11 +42,11 @@ export function normalizeVoucherFiles(voucher, base) {
 }
 
 /**
- * GET /api/vouchers on the backend. Like the original dashboard it sends no
- * auth header and answers `{ success, data: [...] }`. Rejects when the request fails.
+ * GET /api/vouchers on the backend, with the admin token (admin only since SPEC 08).
+ * Answers `{ success, data: [...] }`. Rejects when the request fails.
  */
-export async function fetchVouchers({ signal } = {}) {
-  const response = await apiFetch(buildApiUrl(getApiBase(), '/api/vouchers'), { signal });
+export async function fetchVouchers({ token, signal } = {}) {
+  const response = await apiFetch(buildApiUrl(getApiBase(), '/api/vouchers'), { token, signal });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const body = await response.json();
   const vouchers = body.data || body;

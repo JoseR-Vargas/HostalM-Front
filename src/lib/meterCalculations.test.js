@@ -126,14 +126,35 @@ describe('submitMeterCalculation', () => {
     expect(init.body.get('medicionActual')).toBe('3625.2');
   });
 
-  it('adds the Bearer token when the admin is logged in', async () => {
-    sessionStorage.setItem('mayelewoo_admin_token', 'tok');
+  it('sends the token it is given (SPEC 08), not the stored admin session', async () => {
+    sessionStorage.setItem('mayelewoo_admin_token', 'admin-tok');
     const fetchMock = vi.fn().mockResolvedValue(json({ success: true }));
     vi.stubGlobal('fetch', fetchMock);
 
-    await submitMeterCalculation(calc());
+    await submitMeterCalculation(calc(), { token: 'tenant-tok' });
 
-    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer tok');
+    const { headers, body } = fetchMock.mock.calls[0][1];
+    expect(headers.Authorization).toBe('Bearer tenant-tok');
+    expect(body.has('inquilinoId')).toBe(false);
+  });
+
+  it('adds `inquilinoId` when the admin loads for a tenant', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(json({ success: true }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await submitMeterCalculation(calc(), { token: 'admin-tok', inquilinoId: 'i1' });
+
+    const { headers, body } = fetchMock.mock.calls[0][1];
+    expect(headers.Authorization).toBe('Bearer admin-tok');
+    expect(body.get('inquilinoId')).toBe('i1');
+  });
+
+  it('the error carries the HTTP status', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ message: 'Necesitás una unidad asignada para cargar' }, 409)));
+    await expect(submitMeterCalculation(calc(), { token: 't' })).rejects.toMatchObject({
+      message: 'Necesitás una unidad asignada para cargar',
+      status: 409,
+    });
   });
 
   it('throws the server message on a non-2xx status', async () => {

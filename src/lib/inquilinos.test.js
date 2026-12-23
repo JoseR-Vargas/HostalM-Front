@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  cargaIdentity,
   ESTADO_LABELS,
   borrarInquilino,
   buildReceiptOptions,
@@ -269,5 +270,24 @@ describe('admin tenant list (SPEC 05)', () => {
     expect(unidadesLibres(sedes, 's1').map((u) => u._id)).toEqual(['u1', 'u4']);
     expect(unidadesLibres(sedes, 'missing')).toEqual([]);
     expect(unidadesLibres(undefined, 's1')).toEqual([]);
+  });
+});
+
+describe('cargaIdentity (SPEC 08)', () => {
+  it('takes the fixed identity of a load from a stay: the room is the unit identifier', () => {
+    expect(
+      cargaIdentity({
+        _id: 'i1',
+        nombre: 'Jennifer',
+        apellido: 'Martínez',
+        dni: '12.345.678',
+        email: 'jen@example.com',
+        unidad: { _id: 'u1', tipo: 'habitacion', identificador: '4' },
+      }),
+    ).toEqual({ nombre: 'Jennifer', apellido: 'Martínez', dni: '12.345.678', email: 'jen@example.com', habitacion: '4' });
+  });
+
+  it('leaves the room empty without a unit', () => {
+    expect(cargaIdentity({ nombre: 'A', apellido: 'B', dni: 1, email: 'a@b.c', unidad: null }).habitacion).toBe('');
   });
 });

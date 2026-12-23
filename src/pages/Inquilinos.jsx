@@ -3,11 +3,14 @@ import AdminHeader from '../components/AdminHeader';
 import BorrarInquilinoModal from '../components/BorrarInquilinoModal';
 import { DataTable, EmptyState, Td, Tr } from '../components/DataTable';
 import Footer from '../components/Footer';
+import MedicionForm from '../components/MedicionForm';
 import Modal, { ModalTitle } from '../components/Modal';
+import VoucherForm from '../components/VoucherForm';
 import { Banner, Button, Field, PageSection, Spinner, cls } from '../components/ui';
 import { useAuth } from '../auth/useAuth';
 import {
   ESTADO_LABELS,
+  cargaIdentity,
   createInquilinoAdmin,
   fechaInput,
   fetchInquilinos,
@@ -60,6 +63,10 @@ const PERSON_FIELDS = [
 ];
 
 const isPending = (inquilino) => inquilino.estado === 'pendiente';
+const isConfirmed = (inquilino) => inquilino.estado === 'confirmado' && Boolean(inquilino.unidad);
+
+// Loads the admin makes for a confirmed tenant (SPEC 08): same forms as the tenant app, sent with `inquilinoId`.
+const CARGA_TITLES = { medicion: 'Cargar medición', voucher: 'Cargar voucher' };
 
 const emptyInquilinoForm = (sedes) => {
   const activas = sedes.filter((sede) => sede.activa !== false);
@@ -125,6 +132,8 @@ export default function Inquilinos() {
   // «Borrar» (SPEC 06) has its own confirmation modal.
   const [borrando, setBorrando] = useState(null);
   const [notice, setNotice] = useState('');
+  // «Cargar medición» / «Cargar voucher» (SPEC 08): { kind: 'medicion' | 'voucher', inquilino }
+  const [carga, setCarga] = useState(null);
 
   // Only the latest load is shown when the filter changes quickly.
   const loadId = useRef(0);
@@ -158,6 +167,11 @@ export default function Inquilinos() {
   const closeModal = () => {
     setModal(null);
     setPasswordTemporal('');
+  };
+
+  const openCarga = (kind, inquilino) => {
+    setNotice('');
+    setCarga({ kind, inquilino });
   };
 
   const openBorrar = (inquilino) => {
@@ -287,6 +301,19 @@ export default function Inquilinos() {
                         >
                           Editar
                         </Button>
+                        {isConfirmed(inquilino) &&
+                          Object.entries(CARGA_TITLES).map(([kind, cargaTitle]) => (
+                            <Button
+                              key={kind}
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              aria-label={`${cargaTitle} de ${nombre}`}
+                              onClick={() => openCarga(kind, inquilino)}
+                            >
+                              {cargaTitle}
+                            </Button>
+                          ))}
                         {isPending(inquilino) && (
                           <>
                             <Button
@@ -467,6 +494,29 @@ export default function Inquilinos() {
             </Banner>
           )}
         </form>
+      </Modal>
+
+      <Modal
+        id="cargaModal"
+        open={Boolean(carga)}
+        size="wide"
+        titleId="cargaModalTitle"
+        title={<ModalTitle id="cargaModalTitle">{carga ? CARGA_TITLES[carga.kind] : ''}</ModalTitle>}
+        onClose={() => setCarga(null)}
+        closeClassName="carga-close"
+      >
+        {carga && (
+          <>
+            <p className="mb-4 font-semibold text-foreground">
+              {`${inquilinoLabel(carga.inquilino)} · ${unidadLabel(carga.inquilino.unidad)}`}
+            </p>
+            {carga.kind === 'medicion' ? (
+              <MedicionForm identity={cargaIdentity(carga.inquilino)} token={token} inquilinoId={carga.inquilino._id} />
+            ) : (
+              <VoucherForm identity={cargaIdentity(carga.inquilino)} token={token} inquilinoId={carga.inquilino._id} card={false} />
+            )}
+          </>
+        )}
       </Modal>
 
       <BorrarInquilinoModal token={token} inquilino={borrando} onClose={() => setBorrando(null)} onDeleted={handleBorrado} />

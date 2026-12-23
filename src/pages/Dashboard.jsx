@@ -5,6 +5,9 @@ import Footer from '../components/Footer';
 import Modal, { ModalTitle } from '../components/Modal';
 import MonthPager from '../components/MonthPager';
 import { cls, PageSection, SectionSubtitle, TABLE_LINK } from '../components/ui';
+import { useAuth } from '../auth/useAuth';
+import { PHOTO_LOAD_ERROR, useAdminImage } from '../hooks/useAdminImage';
+import { needsAdminToken } from '../lib/adminImages';
 import { getApiBase } from '../lib/apiConfig';
 import { useMonthPager } from '../lib/useMonthPager';
 import {
@@ -21,15 +24,25 @@ function fileLabel(file, index) {
   return file.name || `Archivo ${index + 1}`;
 }
 
-/** Image file: a clickable thumbnail that becomes a text link if the image cannot be loaded. */
-function ImageThumbnail({ file, index, onOpen }) {
+const PHOTO_ERROR = 'photo-error text-[0.8rem] text-[#dc3545] italic';
+
+/**
+ * Image file: a clickable thumbnail. An image served by the API is loaded with the admin token (SPEC 08) and says
+ * «No se pudo cargar la foto.» when it fails. When the browser cannot draw it, it becomes a text link: to the
+ * downloaded copy (object URL) for an API file, to the URL itself for a legacy upload.
+ */
+function ImageThumbnail({ file, index, token, onOpen }) {
   const [failed, setFailed] = useState(false);
+  const image = useAdminImage(file.url, token);
   const name = file.name || `Imagen ${index + 1}`;
+
+  if (image.failed) return <span className={PHOTO_ERROR}>{PHOTO_LOAD_ERROR}</span>;
+  if (!image.src) return <span className="m-0.5 inline-block size-10 rounded-sm border border-[#ccc] bg-soft align-middle" />;
 
   return (
     <div className="m-0.5 inline-block">
       <img
-        src={file.url}
+        src={image.src}
         alt={name}
         title="Clic para ver completa"
         loading="lazy"
@@ -39,7 +52,7 @@ function ImageThumbnail({ file, index, onOpen }) {
         onError={() => setFailed(true)}
       />
       {failed && (
-        <a href={file.url} target="_blank" rel="noopener" className={cls(TABLE_LINK, 'hover:text-shadow-none')}>
+        <a href={image.src} target="_blank" rel="noopener" className={cls(TABLE_LINK, 'hover:text-shadow-none')}>
           {fileLabel(file, index)}
         </a>
       )}
@@ -61,7 +74,7 @@ function FileLink({ file, index }) {
   );
 }
 
-function VoucherRow({ voucher, apiBase, onOpenImage }) {
+function VoucherRow({ voucher, apiBase, token, onOpenImage }) {
   const files = normalizeVoucherFiles(voucher, apiBase);
   const values = [
     `${voucher.nombre || ''} ${voucher.apellido || ''}`.trim(),
@@ -84,8 +97,9 @@ function VoucherRow({ voucher, apiBase, onOpenImage }) {
         {files.length === 0
           ? '—'
           : files.map((file, index) =>
-              isImageFile(file.name) && file.url ? (
-                <ImageThumbnail key={index} file={file} index={index} onOpen={onOpenImage} />
+              // A file served by the API needs the admin token: it is always fetched, never a plain link (SPEC 08).
+              file.url && (isImageFile(file.name) || needsAdminToken(file.url)) ? (
+                <ImageThumbnail key={index} file={file} index={index} token={token} onOpen={onOpenImage} />
               ) : (
                 <FileLink key={index} file={file} index={index} />
               ),
@@ -95,7 +109,21 @@ function VoucherRow({ voucher, apiBase, onOpenImage }) {
   );
 }
 
-function ImageModal({ image, onClose }) {
+/** Full image of the modal; mounted only while it is open, so its object URL is freed when it closes. */
+function ModalImage({ url, token }) {
+  const image = useAdminImage(url, token);
+  if (image.failed) return <p className={PHOTO_ERROR}>{PHOTO_LOAD_ERROR}</p>;
+  return (
+    <img
+      id="modalImage"
+      className="block h-auto max-h-[70vh] w-auto max-w-full rounded-lg object-contain"
+      src={image.src || undefined}
+      alt="Vista completa"
+    />
+  );
+}
+
+function ImageModal({ image, token, onClose }) {
   return (
     <Modal
       id="imageModal"
@@ -108,17 +136,13 @@ function ImageModal({ image, onClose }) {
       onBackdropClick={onClose}
       bodyClassName="flex justify-center"
     >
-      <img
-        id="modalImage"
-        className="block h-auto max-h-[70vh] w-auto max-w-full rounded-lg object-contain"
-        src={image?.url}
-        alt="Vista completa"
-      />
+      {image && <ModalImage url={image.url} token={token} />}
     </Modal>
   );
 }
 
 export default function Dashboard() {
+  const { token } = useAuth();
   const [vouchers, setVouchers] = useState([]);
   const [loadFailed, setLoadFailed] = useState(false);
   const [image, setImage] = useState(null);
@@ -127,7 +151,7 @@ export default function Dashboard() {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchVouchers({ signal: controller.signal })
+    fetchVouchers({ token, signal: controller.signal })
       .then(setVouchers)
       .catch((error) => {
         if (controller.signal.aborted) return;
@@ -135,7 +159,7 @@ export default function Dashboard() {
         setLoadFailed(true);
       });
     return () => controller.abort();
-  }, []);
+  }, [token]);
 
   const monthVouchers = useMemo(
     () => filterVouchersByMonth(vouchers, monthKey),
@@ -161,6 +185,7 @@ export default function Dashboard() {
                 key={voucher._id ?? index}
                 voucher={voucher}
                 apiBase={apiBase}
+                token={token}
                 onOpenImage={(url, name) => setImage({ url, name })}
               />
             ))}
@@ -170,7 +195,7 @@ export default function Dashboard() {
 
       <Footer />
 
-      <ImageModal image={image} onClose={() => setImage(null)} />
+      <ImageModal image={image} token={token} onClose={() => setImage(null)} />
     </>
   );
 }

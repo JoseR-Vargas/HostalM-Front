@@ -5,7 +5,9 @@ import { getInquilinoToken, setInquilinoToken } from '../auth/inquilinoSession';
 import GoogleSignInButton from '../components/GoogleSignInButton';
 import { AccountPage, FormError, SedeField, fieldSetter, useSedesOpciones } from '../components/TenantAccount';
 import { Button, Field } from '../components/ui';
+import { useVolver } from '../hooks/useVolver';
 import { registrarInquilino, registroPayload, validateRegistro } from '../lib/inquilinoAuth';
+import { withVolver } from '../lib/returnPath';
 
 const EMPTY = { nombre: '', apellido: '', dni: '', email: '', password: '', sedeId: '' };
 
@@ -18,7 +20,7 @@ const FIELDS = [
   ['password', 'registroPassword', 'Contraseña', { type: 'password', autoComplete: 'new-password', help: 'Entre 8 y 72 caracteres.' }],
 ];
 
-function RegistroForm() {
+function RegistroForm({ volver }) {
   const navigate = useNavigate();
   const [values, setValues] = useState(EMPTY);
   const [errors, setErrors] = useState({});
@@ -41,7 +43,7 @@ function RegistroForm() {
     try {
       const { access_token: token } = await registrarInquilino(registroPayload(values));
       setInquilinoToken(token);
-      navigate(PATHS.appPerfil, { replace: true });
+      navigate(volver, { replace: true });
     } catch (error) {
       setServerError(error.message);
       setSaving(false);
@@ -80,10 +82,10 @@ function RegistroForm() {
       </form>
 
       <div className="mt-6 flex flex-col items-center gap-4">
-        <GoogleSignInButton />
+        <GoogleSignInButton volver={volver} />
         <p className="text-[0.9rem] text-muted">
           ¿Ya tenés cuenta?{' '}
-          <Link to={PATHS.appLogin} className="font-semibold text-primary">
+          <Link to={withVolver(PATHS.appLogin, volver)} className="font-semibold text-primary">
             Iniciar sesión
           </Link>
         </p>
@@ -92,8 +94,12 @@ function RegistroForm() {
   );
 }
 
-/** `/app/registro` (SPEC 05): the tenant creates an account with a password, or continues with Google. */
+/**
+ * `/app/registro` (SPEC 05): the tenant creates an account with a password, or continues with Google.
+ * Then it opens `?volver=` like the login (SPEC 08).
+ */
 export default function AppRegistro() {
-  if (getInquilinoToken()) return <Navigate to={PATHS.appPerfil} replace />;
-  return <RegistroForm />;
+  const volver = useVolver();
+  if (getInquilinoToken()) return <Navigate to={volver} replace />;
+  return <RegistroForm volver={volver} />;
 }

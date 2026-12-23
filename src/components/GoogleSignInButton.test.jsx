@@ -5,9 +5,9 @@ import GoogleSignInButton, { GSI_SCRIPT_SRC } from './GoogleSignInButton';
 
 const PERFIL = { nombre: 'Ana', apellido: 'Paz', estado: 'pendiente' };
 
-function LocationProbe() {
-  const { pathname, state } = useLocation();
-  return <output data-testid="location">{JSON.stringify({ pathname, state })}</output>;
+function LocationProbe({ withSearch = false }) {
+  const { pathname, search, state } = useLocation();
+  return <output data-testid="location">{JSON.stringify(withSearch ? { pathname, search, state } : { pathname, state })}</output>;
 }
 const location = () => JSON.parse(screen.getByTestId('location').textContent);
 
@@ -23,13 +23,13 @@ function mockGoogle() {
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
 
-const renderButton = () =>
+const renderButton = (props = {}) =>
   render(
     <MemoryRouter initialEntries={['/app/login']}>
       <Routes>
-        <Route path="*" element={<GoogleSignInButton />} />
+        <Route path="*" element={<GoogleSignInButton {...props} />} />
       </Routes>
-      <LocationProbe />
+      <LocationProbe withSearch={'volver' in props} />
     </MemoryRouter>,
   );
 
@@ -121,5 +121,47 @@ describe('GoogleSignInButton', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('No se pudo iniciar sesión con Google');
     expect(location().pathname).toBe('/app/login');
     expect(localStorage.getItem('mayelewoo_inquilino_token')).toBeNull();
+  });
+
+  describe('volver (SPEC 08)', () => {
+    it('an existing account opens the return path', async () => {
+      vi.stubEnv('VITE_GOOGLE_CLIENT_ID', 'client-123');
+      const google = mockGoogle();
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({ success: true, data: { access_token: 'tok', perfil: PERFIL } }));
+      renderButton({ volver: '/app/medidores' });
+      await waitFor(() => expect(google.initialize).toHaveBeenCalled());
+
+      await google.credential('google-id-token');
+
+      await waitFor(() => expect(location().pathname).toBe('/app/medidores'));
+      expect(localStorage.getItem('mayelewoo_inquilino_token')).toBe('tok');
+    });
+
+    it('a first login keeps the return path on «Completá tu perfil»', async () => {
+      vi.stubEnv('VITE_GOOGLE_CLIENT_ID', 'client-123');
+      const google = mockGoogle();
+      const data = { registroToken: 'reg', nombre: 'Ana', apellido: 'Paz', email: 'ana@gmail.com' };
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({ success: true, data }));
+      renderButton({ volver: '/app/vouchers' });
+      await waitFor(() => expect(google.initialize).toHaveBeenCalled());
+
+      await google.credential('google-id-token');
+
+      await waitFor(() =>
+        expect(location()).toEqual({ pathname: '/app/registro/google', search: '?volver=%2Fapp%2Fvouchers', state: data }),
+      );
+    });
+
+    it('an outside return path opens /app/perfil', async () => {
+      vi.stubEnv('VITE_GOOGLE_CLIENT_ID', 'client-123');
+      const google = mockGoogle();
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({ success: true, data: { access_token: 'tok', perfil: PERFIL } }));
+      renderButton({ volver: 'https://otro.sitio' });
+      await waitFor(() => expect(google.initialize).toHaveBeenCalled());
+
+      await google.credential('google-id-token');
+
+      await waitFor(() => expect(location().pathname).toBe('/app/perfil'));
+    });
   });
 });

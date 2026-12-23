@@ -42,6 +42,11 @@ async function emulateInstalledApp(context) {
   });
 }
 
+// `/app/vouchers` and `/app/medidores` need the tenant session (SPEC 08): every test here has one.
+test.beforeEach(async ({ tenantSignIn }) => {
+  await tenantSignIn();
+});
+
 test.describe('manifest per route', () => {
   for (const path of ['/app', '/app/vouchers', '/app/medidores']) {
     test(`${path} links the tenant app`, async ({ page }) => {

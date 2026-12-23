@@ -5,6 +5,13 @@ import { AuthProvider } from '../auth/AuthContext';
 import AppRoutes from './routes';
 
 const KEY = 'mayelewoo_admin_token';
+const TENANT_KEY = 'mayelewoo_inquilino_token';
+
+/** A tenant session whose profile request never answers: the page stays where it is (SPEC 08). */
+function tenantSession() {
+  localStorage.setItem(TENANT_KEY, 'tenant-tok');
+  vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}));
+}
 
 function LocationProbe() {
   const { pathname, search, hash } = useLocation();
@@ -23,10 +30,14 @@ function renderAt(entry) {
   return screen.getByTestId('location').textContent;
 }
 
-beforeEach(() => sessionStorage.clear());
+beforeEach(() => {
+  sessionStorage.clear();
+  localStorage.clear();
+});
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe('legacy URL redirects', () => {
@@ -47,6 +58,21 @@ describe('legacy URL redirects', () => {
     ['/vouchers.html', '/app/vouchers'],
     ['/calculator-medidor', '/app/medidores'],
     ['/calculator-medidor.html', '/app/medidores'],
+  ])('%s moved to %s (with the tenant session, SPEC 08)', (from, to) => {
+    tenantSession();
+    expect(renderAt(from)).toBe(to);
+  });
+
+  it.each([
+    ['/vouchers', '/app/login?volver=%2Fapp%2Fvouchers'],
+    ['/vouchers.html', '/app/login?volver=%2Fapp%2Fvouchers'],
+    ['/calculator-medidor', '/app/login?volver=%2Fapp%2Fmedidores'],
+    ['/calculator-medidor.html', '/app/login?volver=%2Fapp%2Fmedidores'],
+  ])('%s without a tenant session ends at %s (SPEC 08)', (from, to) => {
+    expect(renderAt(from)).toBe(to);
+  });
+
+  it.each([
     ['/login', '/admin/login'],
     ['/login.html', '/admin/login'],
   ])('%s moved to %s', (from, to) => {
@@ -54,6 +80,7 @@ describe('legacy URL redirects', () => {
   });
 
   it('keeps the query string and hash', () => {
+    tenantSession();
     expect(renderAt('/vouchers.html?backend=local#top')).toBe('/app/vouchers?backend=local#top');
     cleanup();
     expect(renderAt('/vouchers?backend=local#top')).toBe('/app/vouchers?backend=local#top');
@@ -79,7 +106,18 @@ describe('legacy URL redirects', () => {
 });
 
 describe('route access', () => {
-  it.each(['/', '/app', '/app/vouchers', '/app/medidores', '/admin/login', '/app/registro', '/app/login'])('%s is public', (path) => {
+  it.each(['/', '/app', '/admin/login', '/app/registro', '/app/login'])('%s is public', (path) => {
+    expect(renderAt(path)).toBe(path);
+  });
+
+  it.each(['/app/vouchers', '/app/medidores'])('%s requires the tenant session (SPEC 08), not the admin one', (path) => {
+    const login = `/app/login?volver=${encodeURIComponent(path)}`;
+    expect(renderAt(path)).toBe(login);
+    cleanup();
+    sessionStorage.setItem(KEY, 'abc');
+    expect(renderAt(path)).toBe(login);
+    cleanup();
+    tenantSession();
     expect(renderAt(path)).toBe(path);
   });
 
@@ -125,6 +163,7 @@ describe('installed tenant app', () => {
 
   it('keeps the tenant pages where they are', () => {
     stubStandalone();
+    tenantSession();
     expect(renderAt('/app/vouchers')).toBe('/app/vouchers');
   });
 

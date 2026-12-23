@@ -3,7 +3,7 @@ import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import AppRegistro from './AppRegistro';
 import { PERFIL, SEDES, TOKEN_KEY, currentPath, fail, mockApi, ok, renderAt } from './tenantTestUtils';
 
-const renderPage = () => renderAt('/app/registro', <AppRegistro />);
+const renderPage = (search) => renderAt('/app/registro', <AppRegistro />, { search });
 const type = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Crear cuenta' }));
 const posts = (requests) => requests.filter((r) => r.method === 'POST');
@@ -154,5 +154,38 @@ describe('AppRegistro', () => {
     renderPage();
     expect(currentPath()).toBe('/app/perfil');
     expect(requests).toEqual([]);
+  });
+
+  describe('?volver= (SPEC 08)', () => {
+    it('after creating the account goes back to the form that was opened', async () => {
+      mockApi({
+        'GET /api/sedes/opciones': ok(SEDES),
+        'POST /api/auth/inquilinos/registro': ok({ access_token: 'tok', perfil: PERFIL }, 201),
+      });
+      renderPage('?volver=%2Fapp%2Fmedidores');
+      await waitFor(() => expect(screen.getByLabelText('Sede').value).toBe('s1'));
+      fillForm();
+      submit();
+      await waitFor(() => expect(currentPath()).toBe('/app/medidores'));
+      expect(localStorage.getItem(TOKEN_KEY)).toBe('tok');
+    });
+
+    it('an outside return path ends at /app/perfil', async () => {
+      mockApi({
+        'GET /api/sedes/opciones': ok(SEDES),
+        'POST /api/auth/inquilinos/registro': ok({ access_token: 'tok', perfil: PERFIL }, 201),
+      });
+      renderPage('?volver=https://otro.sitio');
+      await waitFor(() => expect(screen.getByLabelText('Sede').value).toBe('s1'));
+      fillForm();
+      submit();
+      await waitFor(() => expect(currentPath()).toBe('/app/perfil'));
+    });
+
+    it('the link to sign in keeps the return path', () => {
+      mockApi({ 'GET /api/sedes/opciones': ok(SEDES) });
+      renderPage('?volver=%2Fapp%2Fvouchers');
+      expect(screen.getByRole('link', { name: 'Iniciar sesión' }).getAttribute('href')).toBe('/app/login?volver=%2Fapp%2Fvouchers');
+    });
   });
 });

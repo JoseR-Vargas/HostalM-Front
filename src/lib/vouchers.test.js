@@ -110,4 +110,20 @@ describe('sendVoucher', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(okResponse({}, 500)));
     await expect(sendVoucher(new FormData())).rejects.toThrow('HTTP 500');
   });
+
+  it('sends the token it is given (SPEC 08)', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(okResponse({ ok: true }));
+    vi.stubGlobal('fetch', fetchMock);
+    await sendVoucher(new FormData(), { token: 'tenant-tok' });
+    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer tenant-tok');
+  });
+
+  it('the error carries the status and the backend message', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(okResponse({ message: 'La estadía ya terminó' }, 409)));
+    await expect(sendVoucher(new FormData(), { token: 't' })).rejects.toMatchObject({
+      message: 'HTTP 409',
+      status: 409,
+      serverMessage: 'La estadía ya terminó',
+    });
+  });
 });

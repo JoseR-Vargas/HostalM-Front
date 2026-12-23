@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { PATHS } from '../app/paths';
 import { setInquilinoToken } from '../auth/inquilinoSession';
 import { loginConGoogle, saveRegistroGoogle } from '../lib/inquilinoAuth';
+import { safeVolver, withVolver } from '../lib/returnPath';
 import { Banner } from './ui';
 
 export const GSI_SCRIPT_SRC = 'https://accounts.google.com/gsi/client';
@@ -33,10 +34,11 @@ function whenGoogleReady(onReady) {
 
 /**
  * «Continuar con Google» (SPEC 05). Hidden, and without loading Google's script, when `VITE_GOOGLE_CLIENT_ID`
- * is not set. With an account the session starts and `/app/perfil` opens; the first time it goes to
- * «Completá tu perfil» with the Google data (router state, plus sessionStorage so a reload keeps it).
+ * is not set. With an account the session starts and `volver` opens (`/app/perfil` by default, SPEC 08); the first
+ * time it goes to «Completá tu perfil» with the Google data (router state, plus sessionStorage so a reload keeps it)
+ * and the return path in the URL.
  */
-export default function GoogleSignInButton({ clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID }) {
+export default function GoogleSignInButton({ clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID, volver = PATHS.appPerfil }) {
   const navigate = useNavigate();
   const containerRef = useRef(null);
   const [error, setError] = useState('');
@@ -44,6 +46,8 @@ export default function GoogleSignInButton({ clientId = import.meta.env.VITE_GOO
   // Google calls back outside React: the ref always holds the latest navigate.
   const navigateRef = useRef(navigate);
   navigateRef.current = navigate;
+  const volverRef = useRef(volver);
+  volverRef.current = safeVolver(volver);
 
   useEffect(() => {
     if (!clientId) return undefined;
@@ -54,7 +58,7 @@ export default function GoogleSignInButton({ clientId = import.meta.env.VITE_GOO
         const data = await loginConGoogle(credential);
         if (data?.access_token) {
           setInquilinoToken(data.access_token);
-          navigateRef.current(PATHS.appPerfil, { replace: true });
+          navigateRef.current(volverRef.current, { replace: true });
           return;
         }
         const registro = {
@@ -64,7 +68,7 @@ export default function GoogleSignInButton({ clientId = import.meta.env.VITE_GOO
           email: data.email,
         };
         saveRegistroGoogle(registro);
-        navigateRef.current(PATHS.appRegistroGoogle, { state: registro });
+        navigateRef.current(withVolver(PATHS.appRegistroGoogle, volverRef.current), { state: registro });
       } catch (requestError) {
         setError(requestError.message);
       }

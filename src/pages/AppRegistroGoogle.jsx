@@ -4,7 +4,9 @@ import { PATHS } from '../app/paths';
 import { setInquilinoToken } from '../auth/inquilinoSession';
 import { AccountPage, FormError, SedeField, fieldSetter, useSedesOpciones } from '../components/TenantAccount';
 import { Button, Field } from '../components/ui';
+import { useVolver } from '../hooks/useVolver';
 import { clearRegistroGoogle, readRegistroGoogle, registrarConGoogle, validateRegistroGoogle } from '../lib/inquilinoAuth';
+import { withVolver } from '../lib/returnPath';
 
 /** The Google data of this visit: router state first, then the copy kept for a reload. */
 function useRegistroGoogle() {
@@ -12,7 +14,7 @@ function useRegistroGoogle() {
   return state?.registroToken ? state : readRegistroGoogle();
 }
 
-function RegistroGoogleForm({ registro }) {
+function RegistroGoogleForm({ registro, volver }) {
   const navigate = useNavigate();
   const [values, setValues] = useState({ nombre: registro.nombre ?? '', apellido: registro.apellido ?? '', dni: '', sedeId: '' });
   const [errors, setErrors] = useState({});
@@ -42,7 +44,7 @@ function RegistroGoogleForm({ registro }) {
       });
       setInquilinoToken(token);
       clearRegistroGoogle();
-      navigate(PATHS.appPerfil, { replace: true });
+      navigate(volver, { replace: true });
     } catch (error) {
       setServerError(error.message);
       setSaving(false);
@@ -92,9 +94,13 @@ function RegistroGoogleForm({ registro }) {
   );
 }
 
-/** `/app/registro/google` (SPEC 05): after a first Google login, asks for the DNI and the sede. */
+/**
+ * `/app/registro/google` (SPEC 05): after a first Google login, asks for the DNI and the sede. The `?volver=`
+ * of the login is kept until the registration ends (SPEC 08).
+ */
 export default function AppRegistroGoogle() {
   const registro = useRegistroGoogle();
-  if (!registro) return <Navigate to={PATHS.appRegistro} replace />;
-  return <RegistroGoogleForm registro={registro} />;
+  const volver = useVolver();
+  if (!registro) return <Navigate to={withVolver(PATHS.appRegistro, volver)} replace />;
+  return <RegistroGoogleForm registro={registro} volver={volver} />;
 }
