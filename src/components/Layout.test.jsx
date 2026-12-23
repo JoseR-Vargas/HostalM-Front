@@ -34,8 +34,8 @@ describe('PublicHeader', () => {
     const { container } = wrap(<PublicHeader links={HOME_LINKS} />);
     expect(container.querySelector('header.header .container .nav h1.logo').textContent).toBe('Hostal Mayelewoo');
     const links = [...container.querySelectorAll('nav.nav-menu a.nav-link')];
-    expect(links.map((a) => a.textContent)).toEqual(['Inicio', 'Medidores', 'Vouchers']);
-    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/#inicio', '/app/medidores', '/app/vouchers']);
+    expect(links.map((a) => a.textContent)).toEqual(['Inicio', 'Inquilino']);
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/#inicio', '/app']);
   });
 
   it('renders the logo-only variant', () => {

@@ -167,10 +167,12 @@ describe('installed tenant app', () => {
     expect(renderAt('/app/vouchers')).toBe('/app/vouchers');
   });
 
-  it('shows the start screen with both tenant sections', () => {
+  it('shows the start screen with only the account links without a tenant session (SPEC 16)', () => {
     stubStandalone();
     renderAt('/');
-    expect(screen.getByRole('link', { name: /Medidores/ }).getAttribute('href')).toBe('/app/medidores');
-    expect(screen.getByRole('link', { name: /Vouchers/ }).getAttribute('href')).toBe('/app/vouchers');
+    expect(screen.getByRole('link', { name: 'Registrarme como inquilino' }).getAttribute('href')).toBe('/app/registro');
+    expect(screen.getByRole('link', { name: 'Iniciar sesión' }).getAttribute('href')).toBe('/app/login');
+    expect(screen.queryByRole('link', { name: /Medidores/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Vouchers/ })).toBeNull();
   });
 });

@@ -54,7 +54,7 @@ test.describe('home', () => {
     await expect(rooms.last().locator('li')).toHaveText(['Cocina equipada', 'Sala de estar', 'Balcón privado']);
 
     await expect(page.locator('.location-address')).toHaveText('Humberto Primo 3070, Córdoba, Argentina');
-    await expect(page.locator('.nav-link')).toHaveText(['Inicio', 'Medidores', 'Vouchers']);
+    await expect(page.locator('.nav-link')).toHaveText(['Inicio', 'Inquilino']);
     await expect(page.locator('footer #whatsappLink')).toHaveCount(0);
     await expect(page.locator('footer .social-link.instagram')).toHaveCount(0);
   });

@@ -48,6 +48,17 @@ describe('Home', () => {
     expect(container.querySelector('footer .social-link')).toBeNull();
   });
 
+  it('the menu shows «Inicio» and «Inquilino» (to /app), and no «Medidores» or «Vouchers»', () => {
+    const { container } = renderHome();
+    const links = [...container.querySelectorAll('nav.nav-menu a.nav-link')];
+    expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['Inicio', '/#inicio'],
+      ['Inquilino', '/app'],
+    ]);
+    expect(screen.queryByRole('link', { name: 'Medidores' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Vouchers' })).toBeNull();
+  });
+
   it('fades the cards in once they are inside the viewport', async () => {
     vi.useFakeTimers();
     const { container } = renderHome();
