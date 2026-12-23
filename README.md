@@ -58,8 +58,8 @@ Las páginas de inquilinos viven bajo `/app` y las del admin bajo `/admin`, para
 
 | Ruta | Página | Acceso |
 |---|---|---|
-| `/` | Inicio (landing y formulario de contacto). Dentro de la app instalada redirige a `/app` | Público |
-| `/app` | Inicio de la app de inquilinos: «Medidores» y «Vouchers»; sin sesión de inquilino, «Registrarme como inquilino» e «Iniciar sesión»; con sesión, «Mi perfil» | Público |
+| `/` | Inicio (landing y formulario de contacto). El menú muestra «Inicio» e «Inquilino»; «Inquilino» lleva a `/app`. Dentro de la app instalada redirige a `/app` | Público |
+| `/app` | Inicio de la app de inquilinos. Sin sesión de inquilino, solo «Registrarme como inquilino» e «Iniciar sesión». Con sesión de un confirmado, las tarjetas «Medidores» y «Vouchers», sus últimas cargas y «Mi perfil»; pendiente o sin estadía, el aviso de la SPEC 08 y «Mi perfil» (ver «Acceso «Inquilino» e historial») | Público |
 | `/app/registro` | Registro del inquilino: nombre, apellido, DNI, correo, contraseña (8 a 72 caracteres) y sede; botón «Continuar con Google» | Público |
 | `/app/login` | Inicio de sesión del inquilino (correo y contraseña, o Google). Con `?volver=/app/...` vuelve a esa página después del login (ver «Medidores y Vouchers con sesión») | Público |
 | `/app/registro/google` | «Completá tu perfil»: después del primer login con Google pide DNI y sede (nombre y apellido vienen precargados). Sin datos de Google redirige a `/app/registro` | Público |
@@ -109,7 +109,7 @@ Orden de prioridad (de mayor a menor):
 ### Sesión del inquilino (SPEC 05)
 
 - Registro, login y perfil usan `POST /api/auth/inquilinos/registro`, `POST /api/auth/inquilinos/login`, `POST /api/auth/google`, `POST /api/auth/inquilinos/registro/google` y `GET /api/auth/inquilinos/me`. El select «Sede» se carga de `GET /api/sedes/opciones` (público); si falla, se muestra «No se pudieron cargar las sedes. Intentá de nuevo.» con «Reintentar».
-- El token del inquilino se guarda en `localStorage` bajo `mayelewoo_inquilino_token`, separado del token del admin (`src/auth/inquilinoSession.js`). Un JWT vencido se descarta. Si `/me` responde 401, se borra la sesión y se vuelve a `/app/login`.
+- El token del inquilino se guarda en `localStorage` bajo `mayelewoo_inquilino_token`, separado del token del admin (`src/auth/inquilinoSession.js`). Vence a los 7 días del login, con contraseña o con Google, aunque se use la app (SPEC 16; el del admin sigue en 24 h). Un JWT vencido se descarta. Si `/me` responde 401, se borra la sesión y se vuelve a `/app/login`.
 - Los datos del primer login con Google (`registroToken`, nombre, apellido, correo) viajan en el estado del router y en `sessionStorage` (`mayelewoo_registro_google`), así una recarga de «Completá tu perfil» no los pierde.
 
 ### Medidores y Vouchers con sesión (SPEC 08)
@@ -119,6 +119,15 @@ Orden de prioridad (de mayor a menor):
 - **Formularios:** `src/components/MedicionForm.jsx` y `src/components/VoucherForm.jsx`, compartidos por la app del inquilino y el admin. «Nombre», «Apellido», «DNI», «Correo electrónico» y «Habitación» se muestran como texto, no como campos: salen de la estadía (en «Habitación», el identificador de la unidad). El inquilino solo completa las lecturas y las fotos, o los últimos 4 dígitos, el monto y las fotos. Los cálculos de consumo y monto no cambian. `POST /api/calculos-medidor` y `POST /api/vouchers` se envían con el token del inquilino; el backend toma la identidad de la estadía e ignora la del body. Si el backend rechaza el voucher (4xx), se muestra su mensaje.
 - **Cargas del admin:** en `/admin/inquilinos`, cada confirmado tiene «Cargar medición» y «Cargar voucher». Abren el mismo formulario en un modal, con el nombre y la unidad del inquilino, y lo envían con el token del admin y el `inquilinoId` de la estadía.
 - **Lectura solo para el admin:** el panel y la campana piden `GET /api/vouchers` con el token del admin. Las fotos servidas por la API (`/api/vouchers/:id/image/:filename`, `/api/calculos-medidor/:id/foto-anterior|foto-actual`) se piden con `fetch` y el token, y se muestran con una URL de objeto que se libera al cerrar el modal o cambiar de registro (`src/hooks/useAdminImage.js`). Si una foto no carga se ve «No se pudo cargar la foto.». Las fotos viejas con URL de `/uploads/vouchers/*` siguen con un `<img>` común.
+
+### Acceso «Inquilino» e historial (SPEC 16)
+
+- **Menú público:** `HOME_LINKS` (`src/components/navLinks.js`) es «Inicio · Inquilino». «Inquilino» lleva a `/app`; Medidores y Vouchers ya no están en el menú porque piden la sesión del inquilino.
+- **`/app` sin sesión:** «Iniciá sesión para cargar tus mediciones y vouchers.», con «Registrarme como inquilino» e «Iniciar sesión». No muestra las tarjetas.
+- **`/app` con sesión:** «Elegí qué querés cargar.». Pide el perfil (`GET /api/auth/inquilinos/me`). Si es confirmado (con unidad), pide también `GET /api/auth/inquilinos/me/cargas` y muestra las tarjetas, «Mis mediciones» y «Mis vouchers» (las 10 más recientes de cada una, sin fotos) y «Mi perfil». Pendiente o sin estadía, el aviso de la SPEC 08 en lugar de las tarjetas y el historial.
+- **Filas:** medición `dd/mm/aaaa · 100 → 150 · 50 kWh · $ 12.500`; voucher `dd/mm/aaaa · $ 15.000,50 · •••• 1234 · Pendiente`. La fecha es el día en Córdoba y los montos usan `formatMoney` sin `,00` (`src/lib/inquilinoCargas.js`).
+- **Vacío y error:** «Todavía no cargaste mediciones.» / «Todavía no cargaste vouchers.»; si falla la lectura, «No se pudo cargar tu historial.». Solo aparecen las cargas de la estadía vigente; las viejas sin `inquilino` se suman cuando se vinculen (SPEC 09).
+- **Sesión vencida:** un `401` del perfil o del historial borra el token y `/app` vuelve a la vista sin sesión.
 
 ### Login con Google
 
@@ -159,7 +168,7 @@ El sitio se instala como dos apps (spec `specs/04-pwa-inquilinos-y-admin.md` del
 ## Tests e2e
 
 - Los backends siempre están **mockeados** (`page.route`, ver `e2e/support/mock-api.js`); los tests nunca llegan a servidores reales ni de producción.
-- `signIn()` simula la sesión del admin y `tenantSignIn(perfil?)` la del inquilino (un confirmado por defecto, `PERFIL_CONFIRMADO` en `e2e/support/fixtures.js`), que necesitan `/app/medidores` y `/app/vouchers`.
+- `signIn()` simula la sesión del admin y `tenantSignIn(perfil?)` la del inquilino (un confirmado por defecto, `PERFIL_CONFIRMADO` en `e2e/support/fixtures.js`), que necesitan `/app/medidores` y `/app/vouchers`. `GET /api/auth/inquilinos/me/cargas` responde por defecto sin cargas; un test lo cambia con `mock.on`.
 - Cualquier request a un host no mockeado se aborta y hace fallar el test.
 - Los datos de prueba son ficticios (prefijo `[TEST]`).
 - Para depurar: `npx playwright test --ui` o `npx playwright test e2e/login.spec.js`.

@@ -1,13 +1,23 @@
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PATHS } from '../app/paths';
-import { getInquilinoToken } from '../auth/inquilinoSession';
+import { clearInquilinoToken, getInquilinoToken } from '../auth/inquilinoSession';
 import PublicHeader from '../components/PublicHeader';
+import { CARGA_NOTICES } from '../components/TenantCargaGate';
+import { FormError } from '../components/TenantAccount';
+import { Spinner } from '../components/ui';
 import { HOSTAL_NAME } from '../lib/constants';
+import { fetchMisCargas, medicionRow, voucherRow } from '../lib/inquilinoCargas';
+import { fetchPerfil } from '../lib/inquilinoAuth';
 
 const SECTIONS = [
   { to: PATHS.medidores, label: 'Medidores', description: 'Cargá la medición de luz de tu unidad.' },
   { to: PATHS.vouchers, label: 'Vouchers', description: 'Subí el comprobante de tu pago.' },
 ];
+
+// The history shows the latest 10 of each list (SPEC 16).
+const HISTORY_LIMIT = 10;
+const HISTORY_ERROR = 'No se pudo cargar tu historial.';
 
 const ACCOUNT_LINK =
   'flex min-h-[48px] items-center justify-center rounded-full border px-5 py-3 text-[1rem] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
@@ -26,12 +36,125 @@ const accountLinks = (signedIn) =>
 const CARD =
   'app-home-link flex min-h-[120px] flex-col items-center justify-center gap-2 rounded-2xl border border-border bg-white p-6 text-center shadow-[0_12px_40px_rgba(0,0,0,0.08)] transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 
+// Same rule as the forms (SPEC 08): only a confirmed tenant with a unit can load.
+const canLoad = (perfil) => perfil.estado === 'confirmado' && Boolean(perfil.unidad);
+
+const Loading = () => (
+  <div className="flex justify-center py-6">
+    <Spinner />
+  </div>
+);
+
+function Sections() {
+  return (
+    <nav aria-label="Secciones para inquilinos" className="grid gap-4">
+      {SECTIONS.map(({ to, label, description }) => (
+        <Link key={to} to={to} className={CARD}>
+          <span className="text-[1.5rem] font-bold text-primary">{label}</span>
+          <span className="text-[0.95rem] text-muted">{description}</span>
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+function HistoryList({ title, rows, empty }) {
+  return (
+    <section className="rounded-2xl border border-border bg-white p-5">
+      <h3 className="mb-3 text-[1.15rem] font-bold text-primary">{title}</h3>
+      {rows.length === 0 ? (
+        <p className="text-[0.95rem] text-muted">{empty}</p>
+      ) : (
+        <ul className="grid gap-2 text-[0.95rem] text-foreground">
+          {rows.map(({ key, text }) => (
+            <li key={key}>{text}</li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** «Mis mediciones» and «Mis vouchers»: the tenant's latest loads, data only (no photos). */
+function History({ cargas, error }) {
+  if (error) return <p className="mt-8 text-center text-[0.95rem] text-muted">{HISTORY_ERROR}</p>;
+  if (!cargas) return <Loading />;
+  const rows = (list, format) => list.slice(0, HISTORY_LIMIT).map((item) => ({ key: item._id, text: format(item) }));
+  return (
+    <div className="mt-8 grid gap-4">
+      <HistoryList title="Mis mediciones" rows={rows(cargas.mediciones, medicionRow)} empty="Todavía no cargaste mediciones." />
+      <HistoryList title="Mis vouchers" rows={rows(cargas.vouchers, voucherRow)} empty="Todavía no cargaste vouchers." />
+    </div>
+  );
+}
+
 /**
- * Start screen of the tenant app «Hostal Mayelewoo» (SPEC 04): the two tenant sections, plus the account
- * links of SPEC 05 below them.
+ * The tenant's profile and, when it can load, its latest loads (SPEC 16). A 401 from either call closes the
+ * session (`onUnauthorized`).
+ */
+function useTenantHome(token, onUnauthorized) {
+  const [state, setState] = useState({ perfil: null, perfilError: '', cargas: null, cargasError: false });
+
+  useEffect(() => {
+    if (!token) return undefined;
+    let active = true;
+    const update = (patch) => active && setState((previous) => ({ ...previous, ...patch }));
+    const handle = (requestError, patch) => {
+      if (!active) return;
+      if (requestError.status === 401) onUnauthorized();
+      else update(patch);
+    };
+
+    fetchPerfil(token)
+      .then((perfil) => {
+        if (!active) return;
+        update({ perfil });
+        if (!canLoad(perfil)) return;
+        fetchMisCargas(token)
+          .then((cargas) => update({ cargas }))
+          .catch((requestError) => handle(requestError, { cargasError: true }));
+      })
+      .catch((requestError) => handle(requestError, { perfilError: requestError.message }));
+    return () => {
+      active = false;
+    };
+  }, [token, onUnauthorized]);
+
+  return state;
+}
+
+function TenantContent({ perfil, perfilError, cargas, cargasError }) {
+  if (perfilError) return <FormError message={perfilError} />;
+  if (!perfil) return <Loading />;
+  if (!canLoad(perfil)) {
+    return (
+      <p data-testid="carga-notice" className="mb-6 rounded-lg border-l-4 border-primary bg-band px-4 py-3 text-[0.95rem] text-foreground">
+        {CARGA_NOTICES[perfil.estado] ?? CARGA_NOTICES.pendiente}
+      </p>
+    );
+  }
+  return (
+    <>
+      <Sections />
+      <History cargas={cargas} error={cargasError} />
+    </>
+  );
+}
+
+/**
+ * Start screen of the tenant app «Hostal Mayelewoo» (SPEC 04, SPEC 16). Without a tenant session it only offers
+ * to register or sign in. With one it reads the profile: a confirmed tenant sees the Medidores and Vouchers cards
+ * and its latest loads; a pending one or one without a current stay sees the SPEC 08 notice. «Mi perfil» stays
+ * below in both cases.
  */
 export default function AppHome() {
-  const signedIn = Boolean(getInquilinoToken());
+  const [token, setToken] = useState(() => getInquilinoToken());
+  const onUnauthorized = useCallback(() => {
+    clearInquilinoToken();
+    setToken(null);
+  }, []);
+  const tenant = useTenantHome(token, onUnauthorized);
+  const signedIn = Boolean(token);
 
   return (
     <>
@@ -42,16 +165,11 @@ export default function AppHome() {
           <h2 className="mb-2 text-center text-[1.6rem] leading-[1.3] font-bold text-primary phone:text-[1.35rem]">
             {HOSTAL_NAME}
           </h2>
-          <p className="mb-6 text-center text-muted">Elegí qué querés cargar.</p>
+          <p className="mb-6 text-center text-muted">
+            {signedIn ? 'Elegí qué querés cargar.' : 'Iniciá sesión para cargar tus mediciones y vouchers.'}
+          </p>
 
-          <nav aria-label="Secciones para inquilinos" className="grid gap-4">
-            {SECTIONS.map(({ to, label, description }) => (
-              <Link key={to} to={to} className={CARD}>
-                <span className="text-[1.5rem] font-bold text-primary">{label}</span>
-                <span className="text-[0.95rem] text-muted">{description}</span>
-              </Link>
-            ))}
-          </nav>
+          {signedIn && <TenantContent {...tenant} />}
 
           <nav aria-label="Cuenta del inquilino" className="mt-8 grid gap-3">
             {accountLinks(signedIn).map(({ to, label, className }) => (

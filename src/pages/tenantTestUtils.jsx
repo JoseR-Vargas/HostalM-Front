@@ -19,6 +19,13 @@ export const PERFIL = {
   fechaEntrada: '2026-03-15',
 };
 
+/** A confirmed tenant with a unit: the one that can load (SPEC 08). */
+export const PERFIL_CONFIRMADO = {
+  ...PERFIL,
+  estado: 'confirmado',
+  unidad: { _id: 'u1', tipo: 'habitacion', identificador: '4' },
+};
+
 const reply = (body, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }));
 
 /**

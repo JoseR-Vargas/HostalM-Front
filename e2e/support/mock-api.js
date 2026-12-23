@@ -38,6 +38,8 @@ function defaultHandlers() {
     ['GET', '/api/sedes', { json: { success: true, data: [] } }],
     ['GET', '/api/sedes/opciones', { json: { success: true, data: [] } }],
     ['GET', '/api/inquilinos', { json: { success: true, data: [] } }],
+    // The tenant's latest loads on /app (SPEC 16): none unless a test says otherwise.
+    ['GET', '/api/auth/inquilinos/me/cargas', { json: { success: true, data: { mediciones: [], vouchers: [] } } }],
     ['POST', '/api/calculos-medidor', { json: { success: true } }],
     [
       'GET',

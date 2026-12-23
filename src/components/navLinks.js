@@ -2,10 +2,10 @@ import { PATHS } from '../app/paths';
 
 // Nav link sets taken from the original pages. `label` keeps their emoji/copy.
 
+// Public landing menu (SPEC 16): Medidores and Vouchers need the tenant session, so the tenant starts at `/app`.
 export const HOME_LINKS = [
   { to: '/#inicio', label: 'Inicio' },
-  { to: PATHS.medidores, label: 'Medidores' },
-  { to: PATHS.vouchers, label: 'Vouchers' },
+  { to: PATHS.appHome, label: 'Inquilino' },
 ];
 
 export const LOGIN_LINKS = [{ to: '/', label: 'Inicio' }];
