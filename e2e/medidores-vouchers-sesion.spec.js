@@ -2,6 +2,7 @@ import { PNG_BUFFER, fakePng } from './support/files.js';
 import { installAdminApi } from './support/admin-api.js';
 import { expect, FAKE_TOKEN, PERFIL_CONFIRMADO, TENANT_TOKEN, TENANT_TOKEN_KEY, dayOfMonth, test } from './support/fixtures.js';
 import { textFields } from './support/multipart.js';
+import { GOOGLE_ON_URL } from './support/servers.js';
 import { selectPhotos } from './support/voucher-photos.js';
 
 const PENDING_NOTICE =
@@ -49,42 +50,45 @@ test.describe('meters and vouchers with the tenant session (SPEC 08)', () => {
     await expect(page).toHaveURL('/app/perfil');
   });
 
-  test('the Google first login keeps the return path until «Completá tu perfil» ends', async ({ page, mock }) => {
-    test.skip(!process.env.VITE_GOOGLE_CLIENT_ID, 'needs the dev server started with VITE_GOOGLE_CLIENT_ID');
-    mock.on('GET', '/api/sedes/opciones', { json: { success: true, data: [{ _id: 's1', nombre: 'Hostal Mayelewoo' }] } });
-    mock.on('POST', '/api/auth/google', {
-      json: { success: true, data: { registroToken: 'reg-token', nombre: 'Ana', apellido: 'Paz', email: 'ana@gmail.com' } },
-    });
-    mock.on('POST', '/api/auth/inquilinos/registro/google', {
-      status: 201,
-      json: { success: true, data: { access_token: TENANT_TOKEN, perfil: PERFIL_PENDIENTE } },
-    });
-    mock.on('GET', '/api/auth/inquilinos/me', { json: { success: true, data: PERFIL_PENDIENTE } });
-    await page.route('https://accounts.google.com/gsi/client', (route) =>
-      route.fulfill({
-        contentType: 'text/javascript',
-        body: `window.google = { accounts: { id: {
-          initialize(config) { window.__gsiConfig = config; },
-          renderButton(element) {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.textContent = 'Continuar con Google';
-            button.onclick = () => window.__gsiConfig.callback({ credential: 'fake-google-id-token' });
-            element.appendChild(button);
-          },
-        } } };`,
-      }),
-    );
+  test.describe('on a server with VITE_GOOGLE_CLIENT_ID (e2e/support/servers.js)', () => {
+    test.use({ baseURL: GOOGLE_ON_URL });
 
-    await page.goto('/app/medidores');
-    await expect(page).toHaveURL('/app/login?volver=%2Fapp%2Fmedidores');
-    await page.getByRole('button', { name: 'Continuar con Google' }).click();
-    await expect(page).toHaveURL('/app/registro/google?volver=%2Fapp%2Fmedidores');
-    await page.getByLabel('DNI').fill('30111222');
-    await page.getByRole('button', { name: 'Terminar registro' }).click();
+    test('the Google first login keeps the return path until «Completá tu perfil» ends', async ({ page, mock }) => {
+      mock.on('GET', '/api/sedes/opciones', { json: { success: true, data: [{ _id: 's1', nombre: 'Hostal Mayelewoo' }] } });
+      mock.on('POST', '/api/auth/google', {
+        json: { success: true, data: { registroToken: 'reg-token', nombre: 'Ana', apellido: 'Paz', email: 'ana@gmail.com' } },
+      });
+      mock.on('POST', '/api/auth/inquilinos/registro/google', {
+        status: 201,
+        json: { success: true, data: { access_token: TENANT_TOKEN, perfil: PERFIL_PENDIENTE } },
+      });
+      mock.on('GET', '/api/auth/inquilinos/me', { json: { success: true, data: PERFIL_PENDIENTE } });
+      await page.route('https://accounts.google.com/gsi/client', (route) =>
+        route.fulfill({
+          contentType: 'text/javascript',
+          body: `window.google = { accounts: { id: {
+            initialize(config) { window.__gsiConfig = config; },
+            renderButton(element) {
+              const button = document.createElement('button');
+              button.type = 'button';
+              button.textContent = 'Continuar con Google';
+              button.onclick = () => window.__gsiConfig.callback({ credential: 'fake-google-id-token' });
+              element.appendChild(button);
+            },
+          } } };`,
+        }),
+      );
 
-    await expect(page).toHaveURL('/app/medidores');
-    await expect(page.getByText(PENDING_NOTICE)).toBeVisible();
+      await page.goto('/app/medidores');
+      await expect(page).toHaveURL('/app/login?volver=%2Fapp%2Fmedidores');
+      await page.getByRole('button', { name: 'Continuar con Google' }).click();
+      await expect(page).toHaveURL('/app/registro/google?volver=%2Fapp%2Fmedidores');
+      await page.getByLabel('DNI').fill('30111222');
+      await page.getByRole('button', { name: 'Terminar registro' }).click();
+
+      await expect(page).toHaveURL('/app/medidores');
+      await expect(page.getByText(PENDING_NOTICE)).toBeVisible();
+    });
   });
 
   test('a confirmed tenant loads a reading with its session and the identity of its stay', async ({ page, mock, tenantSignIn }) => {
@@ -197,7 +201,7 @@ test.describe('photos in the admin panel (SPEC 08)', () => {
     await signIn();
   });
 
-  test('voucher photos served by the API are loaded with the admin token; old ones keep their url', async ({ page, mock }) => {
+  test('voucher photos served by the API and old upload ones are loaded with the admin token', async ({ page, mock }) => {
     mock.on('GET', '/api/vouchers', {
       json: {
         success: true,
@@ -214,7 +218,8 @@ test.describe('photos in the admin panel (SPEC 08)', () => {
     await expect(nueva).toHaveAttribute('src', /^blob:/);
     await expect.poll(() => nueva.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
     const vieja = page.locator('tr', { hasText: 'Vieja Carga' }).locator('img');
-    await expect(vieja).toHaveAttribute('src', 'http://localhost:3000/uploads/vouchers/vieja.png');
+    await expect(vieja).toHaveAttribute('src', /^blob:/);
+    expect(mock.calls('GET', '/uploads/vouchers/:name')[0].headers.authorization).toBe(`Bearer ${FAKE_TOKEN}`);
 
     expect(mock.calls('GET', '/api/vouchers')[0].headers.authorization).toBe(`Bearer ${FAKE_TOKEN}`);
     expect(mock.calls('GET', '/api/vouchers/:id/image/:filename')[0].headers.authorization).toBe(`Bearer ${FAKE_TOKEN}`);

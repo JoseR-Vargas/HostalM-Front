@@ -1,4 +1,5 @@
 import { expect, test } from './support/fixtures.js';
+import { E2E_GOOGLE_CLIENT_ID, GOOGLE_OFF_URL, GOOGLE_ON_URL } from './support/servers.js';
 
 const TENANT_TOKEN_KEY = 'mayelewoo_inquilino_token';
 const PENDING_TEXT = 'Tu registro está pendiente de confirmación por el hostal.';
@@ -162,44 +163,53 @@ test.describe('tenant registration and login (SPEC 05)', () => {
     expect(await page.evaluate((key) => sessionStorage.getItem(key), GOOGLE_REGISTRO_KEY)).toBeNull();
   });
 
-  test('without VITE_GOOGLE_CLIENT_ID there is no Google button and nothing is loaded from Google', async ({ page, mock }) => {
-    test.skip(Boolean(process.env.VITE_GOOGLE_CLIENT_ID), 'the dev server was started with a Google client id');
-    installTenantApi(mock);
-    await page.goto('/app/registro');
-    await expect(page.getByRole('button', { name: 'Crear cuenta' })).toBeVisible();
-    await expect(page.getByTestId('google-signin')).toHaveCount(0);
-    await page.goto('/app/login');
-    await expect(page.getByRole('button', { name: 'Iniciar sesión' })).toBeVisible();
-    await expect(page.getByTestId('google-signin')).toHaveCount(0);
-    expect(mock.requests.filter((r) => r.origin === 'https://accounts.google.com')).toEqual([]);
+  // The Google client id is baked into the bundle: each case runs on a server started with a known value
+  // (e2e/support/servers.js), so the result does not depend on the local `.env`.
+  test.describe('on a server without VITE_GOOGLE_CLIENT_ID', () => {
+    test.use({ baseURL: GOOGLE_OFF_URL });
+
+    test('without VITE_GOOGLE_CLIENT_ID there is no Google button and nothing is loaded from Google', async ({ page, mock }) => {
+      installTenantApi(mock);
+      await page.goto('/app/registro');
+      await expect(page.getByRole('button', { name: 'Crear cuenta' })).toBeVisible();
+      await expect(page.getByTestId('google-signin')).toHaveCount(0);
+      await page.goto('/app/login');
+      await expect(page.getByRole('button', { name: 'Iniciar sesión' })).toBeVisible();
+      await expect(page.getByTestId('google-signin')).toHaveCount(0);
+      expect(mock.requests.filter((r) => r.origin === 'https://accounts.google.com')).toEqual([]);
+    });
   });
 
-  test('«Continuar con Google» the first time leads to «Completá tu perfil» with the Google name', async ({ page, mock }) => {
-    test.skip(!process.env.VITE_GOOGLE_CLIENT_ID, 'needs the dev server started with VITE_GOOGLE_CLIENT_ID');
-    installTenantApi(mock);
-    // Stand-in for Google Identity Services: its button returns a fake ID token.
-    await page.route('https://accounts.google.com/gsi/client', (route) =>
-      route.fulfill({
-        contentType: 'text/javascript',
-        body: `window.google = { accounts: { id: {
-          initialize(config) { window.__gsiConfig = config; },
-          renderButton(element) {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.textContent = 'Continuar con Google';
-            button.onclick = () => window.__gsiConfig.callback({ credential: 'fake-google-id-token' });
-            element.appendChild(button);
-          },
-        } } };`,
-      }),
-    );
-    await page.goto('/app/registro');
-    await page.getByRole('button', { name: 'Continuar con Google' }).click();
+  test.describe('on a server with VITE_GOOGLE_CLIENT_ID', () => {
+    test.use({ baseURL: GOOGLE_ON_URL });
 
-    await expect(page).toHaveURL(/\/app\/registro\/google$/);
-    await expect(page.getByRole('heading', { name: 'Completá tu perfil' })).toBeVisible();
-    await expect(page.getByLabel('Nombre')).toHaveValue('Ana');
-    await expect(page.getByLabel('Apellido')).toHaveValue('Paz');
-    expect(mock.calls('POST', '/api/auth/google').map((r) => r.json)).toEqual([{ credential: 'fake-google-id-token' }]);
+    test('«Continuar con Google» the first time leads to «Completá tu perfil» with the Google name', async ({ page, mock }) => {
+      installTenantApi(mock);
+      // Stand-in for Google Identity Services: its button returns a fake ID token.
+      await page.route('https://accounts.google.com/gsi/client', (route) =>
+        route.fulfill({
+          contentType: 'text/javascript',
+          body: `window.google = { accounts: { id: {
+            initialize(config) { window.__gsiConfig = config; },
+            renderButton(element) {
+              const button = document.createElement('button');
+              button.type = 'button';
+              button.textContent = 'Continuar con Google';
+              button.onclick = () => window.__gsiConfig.callback({ credential: 'fake-google-id-token' });
+              element.appendChild(button);
+            },
+          } } };`,
+        }),
+      );
+      await page.goto('/app/registro');
+      await page.getByRole('button', { name: 'Continuar con Google' }).click();
+
+      await expect(page).toHaveURL(/\/app\/registro\/google$/);
+      await expect(page.getByRole('heading', { name: 'Completá tu perfil' })).toBeVisible();
+      await expect(page.getByLabel('Nombre')).toHaveValue('Ana');
+      await expect(page.getByLabel('Apellido')).toHaveValue('Paz');
+      expect(mock.calls('POST', '/api/auth/google').map((r) => r.json)).toEqual([{ credential: 'fake-google-id-token' }]);
+      expect(await page.evaluate(() => window.__gsiConfig.client_id)).toBe(E2E_GOOGLE_CLIENT_ID);
+    });
   });
 });

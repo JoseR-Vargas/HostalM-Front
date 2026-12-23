@@ -15,8 +15,17 @@ describe('needsAdminToken (SPEC 08)', () => {
     expect(needsAdminToken('/api/vouchers/v1/image/a.png')).toBe(true);
   });
 
-  it('is false for legacy upload urls and empty values', () => {
-    expect(needsAdminToken('https://hostal.example.com/uploads/vouchers/a.png')).toBe(false);
+  it('is true for the legacy upload files, which are admin only too (backlog S2)', () => {
+    expect(needsAdminToken('http://localhost:3000/uploads/vouchers/old.jpeg')).toBe(true);
+    expect(needsAdminToken('http://localhost:3000/uploads/contadores/foto.png')).toBe(true);
+    expect(needsAdminToken('/uploads/vouchers/recibo.pdf')).toBe(true);
+  });
+
+  it('is false for other urls and empty values', () => {
+    expect(needsAdminToken('https://cdn.example.com/doc.pdf')).toBe(false);
+    expect(needsAdminToken('http://localhost:3000/u/a.png')).toBe(false);
+    expect(needsAdminToken('http://localhost:3000/apis/x.png')).toBe(false);
+    expect(needsAdminToken('http://localhost:3000/uploadsx/a.png')).toBe(false);
     expect(needsAdminToken('')).toBe(false);
     expect(needsAdminToken(undefined)).toBe(false);
   });

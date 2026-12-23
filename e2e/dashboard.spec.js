@@ -45,6 +45,11 @@ const VOUCHERS = [
 ];
 
 const rows = (page) => page.locator('#voucherTableBody tr');
+// Legacy upload files are admin only (backlog S2): no plain link or image may point to them.
+const uploadUrls = (page) =>
+  page.locator('a[href], img[src]').evaluateAll((elements) =>
+    elements.map((el) => el.getAttribute('href') ?? el.getAttribute('src')).filter((url) => url.includes('/uploads/')),
+  );
 const monthLabel = (page) => page.locator('#currentMonthLabel');
 
 async function openDashboard(page, mock, vouchers = VOUCHERS) {
@@ -87,18 +92,27 @@ test.describe('admin dashboard (vouchers)', () => {
     expect(request.headers.authorization).toBe(`Bearer ${FAKE_TOKEN}`);
   });
 
-  test('files render as thumbnails served from the vouchers backend', async ({ page, mock }) => {
+  test('legacy upload files render as thumbnails fetched with the admin token (backlog S2)', async ({ page, mock }) => {
     await openDashboard(page, mock);
 
     const thumbs = page.locator('#voucherTableBody img[title="Clic para ver completa"]');
     await expect(thumbs).toHaveCount(2);
-    await expect(thumbs.nth(0)).toHaveAttribute('src', `${API}/uploads/vouchers/comp1.png`);
-    // Raw `fotos` names are turned into upload URLs.
-    await expect(thumbs.nth(1)).toHaveAttribute('src', `${API}/uploads/vouchers/beto.jpg`);
+    await expect(thumbs.nth(0)).toHaveAttribute('src', /^blob:/);
+    await expect(thumbs.nth(1)).toHaveAttribute('src', /^blob:/);
     await expect(thumbs.nth(0)).toHaveAttribute('alt', 'comp1.png');
+
+    // Raw `fotos` names are turned into upload URLs on the API base.
+    const calls = mock.calls('GET', '/uploads/vouchers/:name');
+    expect(calls.map((request) => `${request.origin}${request.path}`).sort()).toEqual([
+      `${API}/uploads/vouchers/beto.jpg`,
+      `${API}/uploads/vouchers/comp1.png`,
+    ]);
+    for (const request of calls) expect(request.headers.authorization).toBe(`Bearer ${FAKE_TOKEN}`);
+    expect(await uploadUrls(page)).toEqual([]);
   });
 
-  test('non-image files render as links', async ({ page, mock }) => {
+  test('a legacy non-image file falls back to a link to the downloaded copy, never to /uploads/', async ({ page, mock }) => {
+    mock.on('GET', '/uploads/vouchers/recibo.pdf', { body: '%PDF-1.4', contentType: 'application/pdf' });
     await openDashboard(page, mock);
     await page.locator('#prevMonth').click();
 
@@ -106,8 +120,10 @@ test.describe('admin dashboard (vouchers)', () => {
     await expect(rows(page)).toHaveCount(1);
     const link = rows(page).first().locator('a');
     await expect(link).toHaveText('recibo.pdf');
-    await expect(link).toHaveAttribute('href', `${API}/uploads/vouchers/recibo.pdf`);
+    await expect(link).toHaveAttribute('href', /^blob:/);
     await expect(link).toHaveAttribute('target', '_blank');
+    expect(mock.calls('GET', '/uploads/vouchers/recibo.pdf')[0].headers.authorization).toBe(`Bearer ${FAKE_TOKEN}`);
+    expect(await uploadUrls(page)).toEqual([]);
   });
 
   test('the month pager moves between months and wraps over the year', async ({ page, mock }) => {
@@ -142,7 +158,7 @@ test.describe('admin dashboard (vouchers)', () => {
     await expect(modal).not.toHaveClass(/show/);
     await thumb.click();
     await expect(modal).toHaveClass(/show/);
-    await expect(page.locator('#modalImage')).toHaveAttribute('src', `${API}/uploads/vouchers/comp1.png`);
+    await expect(page.locator('#modalImage')).toHaveAttribute('src', /^blob:/);
     await expect(page.locator('#modalImageName')).toHaveText('comp1.png');
 
     await page.locator('.close-modal-btn').click();
@@ -160,12 +176,13 @@ test.describe('admin dashboard (vouchers)', () => {
     await expect(modal).toHaveClass(/show/);
   });
 
-  test('a thumbnail that fails to load falls back to a text link', async ({ page, mock }) => {
+  test('a legacy file that does not load says so, without a link to /uploads/', async ({ page, mock }) => {
     mock.on('GET', '/uploads/vouchers/:name', { status: 404, body: 'missing', contentType: 'text/plain' });
     await openDashboard(page, mock, [VOUCHERS[0]]);
 
-    await expect(rows(page).first().locator('a')).toHaveText('comp1.png');
-    await expect(rows(page).first().locator('img')).toBeHidden();
+    await expect(rows(page).first().locator('td').nth(7)).toHaveText('No se pudo cargar la foto.');
+    await expect(rows(page).first().locator('img')).toHaveCount(0);
+    expect(await uploadUrls(page)).toEqual([]);
   });
 
   const FAILURES = [

@@ -6,7 +6,8 @@ export const PHOTO_LOAD_ERROR = 'No se pudo cargar la foto.';
 /**
  * `{ src, failed }` of an image in the admin panel (SPEC 08). An image served by the API is fetched with the admin
  * token and shown through an object URL, which is freed when the component unmounts or the URL changes; `src` is
- * `null` while it loads. A legacy upload URL is returned as it is, for a plain `<img src>`.
+ * `null` while it loads. That includes the legacy `/uploads/...` files (see `needsAdminToken`). Any other URL is
+ * returned as it is, for a plain `<img src>`.
  */
 export function useAdminImage(url, token) {
   const isProtected = needsAdminToken(url);

@@ -73,11 +73,14 @@ test.describe('old .html URL redirects', () => {
     await expect.poll(() => location(page)).toBe('/app/vouchers?backend=local');
   });
 
+  // The marker is what the page shows once it has settled. The meter dashboard only draws `#calculatorTable` while it
+  // loads or when there are records; with the default mock (no records) it ends on the `#noDataMessage` empty state,
+  // so waiting for the table raced with the request.
   const ADMIN = [
     ['/dashboard.html', '/admin/dashboard', '#voucherTable'],
     ['/dashboard', '/admin/dashboard', '#voucherTable'],
-    ['/dashboard-calculator.html', '/admin/dashboard-calculator', '#calculatorTable'],
-    ['/dashboard-calculator', '/admin/dashboard-calculator', '#calculatorTable'],
+    ['/dashboard-calculator.html', '/admin/dashboard-calculator', '#noDataMessage'],
+    ['/dashboard-calculator', '/admin/dashboard-calculator', '#noDataMessage'],
     ['/calcular-pago.html', '/admin/calcular-pago', '#btnCalcularPrecio'],
     ['/calcular-pago', '/admin/calcular-pago', '#btnCalcularPrecio'],
     ['/comprobante-pago.html', '/admin/comprobante-pago', '#btnGenerar'],

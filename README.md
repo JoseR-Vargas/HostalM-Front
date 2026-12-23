@@ -34,7 +34,7 @@ En `localhost` la app apunta al backend local `http://localhost:3000`.
 | `npm run build` | Build de producción en `dist/` |
 | `npm run preview` | Sirve `dist/` localmente |
 | `npm test` | Tests unitarios y de componentes (Vitest, una sola corrida) |
-| `npm run e2e` | Tests e2e con Playwright (levanta `npm run dev` en el puerto 5173) |
+| `npm run e2e` | Tests e2e con Playwright (usa `npm run dev` en el puerto 5173 y levanta dos servidores propios para Google en 5183 y 5184) |
 
 ## Estructura
 
@@ -84,7 +84,7 @@ Las páginas de inquilinos viven bajo `/app` y las del admin bajo `/admin`, para
 
 ## Configuración de la API
 
-Hay **un solo backend** (Vercel) para todas las peticiones: login (`/api/auth/login`), `/health`, `/api/calculos-medidor*`, `/api/vouchers*` (con token desde la SPEC 08) y las imágenes viejas `/uploads/vouchers/*`. Todo se resuelve en un solo módulo: [`src/lib/apiConfig.js`](src/lib/apiConfig.js).
+Hay **un solo backend** (Vercel) para todas las peticiones: login (`/api/auth/login`), `/health`, `/api/calculos-medidor*`, `/api/vouchers*` (con token desde la SPEC 08) y las imágenes viejas `/uploads/vouchers/*` (también con token del admin). Todo se resuelve en un solo módulo: [`src/lib/apiConfig.js`](src/lib/apiConfig.js).
 
 Host de producción: `https://hostal-mayelewoo-backend.vercel.app`
 
@@ -118,7 +118,7 @@ Orden de prioridad (de mayor a menor):
 - **`?volver=`:** `/app/login`, `/app/registro` y «Completá tu perfil» (`/app/registro/google`) vuelven a `volver` después de iniciar sesión o registrarse, con contraseña o con Google. Los links entre login y registro, y el paso por Google, lo conservan. Solo se aceptan rutas que empiezan con `/app/`; cualquier otro valor (por ejemplo `https://otro.sitio`) termina en `/app/perfil` (`src/lib/returnPath.js`).
 - **Formularios:** `src/components/MedicionForm.jsx` y `src/components/VoucherForm.jsx`, compartidos por la app del inquilino y el admin. «Nombre», «Apellido», «DNI», «Correo electrónico» y «Habitación» se muestran como texto, no como campos: salen de la estadía (en «Habitación», el identificador de la unidad). El inquilino solo completa las lecturas y las fotos, o los últimos 4 dígitos, el monto y las fotos. Los cálculos de consumo y monto no cambian. `POST /api/calculos-medidor` y `POST /api/vouchers` se envían con el token del inquilino; el backend toma la identidad de la estadía e ignora la del body. Si el backend rechaza el voucher (4xx), se muestra su mensaje.
 - **Cargas del admin:** en `/admin/inquilinos`, cada confirmado tiene «Cargar medición» y «Cargar voucher». Abren el mismo formulario en un modal, con el nombre y la unidad del inquilino, y lo envían con el token del admin y el `inquilinoId` de la estadía.
-- **Lectura solo para el admin:** el panel y la campana piden `GET /api/vouchers` con el token del admin. Las fotos servidas por la API (`/api/vouchers/:id/image/:filename`, `/api/calculos-medidor/:id/foto-anterior|foto-actual`) se piden con `fetch` y el token, y se muestran con una URL de objeto que se libera al cerrar el modal o cambiar de registro (`src/hooks/useAdminImage.js`). Si una foto no carga se ve «No se pudo cargar la foto.». Las fotos viejas con URL de `/uploads/vouchers/*` siguen con un `<img>` común.
+- **Lectura solo para el admin:** el panel y la campana piden `GET /api/vouchers` con el token del admin. Las fotos servidas por la API (`/api/vouchers/:id/image/:filename`, `/api/calculos-medidor/:id/foto-anterior|foto-actual`) se piden con `fetch` y el token, y se muestran con una URL de objeto que se libera al cerrar el modal o cambiar de registro (`src/hooks/useAdminImage.js`). Si una foto no carga se ve «No se pudo cargar la foto.». Los archivos viejos con URL de `/uploads/vouchers/*` o `/uploads/contadores/*` también son solo para el admin: se piden igual, con `fetch` y el token, y ningún `<img>` ni enlace apunta a `/uploads/`; si el navegador no puede dibujar el archivo (por ejemplo un PDF), queda un enlace a la copia descargada.
 
 ### Acceso «Inquilino» e historial (SPEC 16)
 
@@ -172,4 +172,4 @@ El sitio se instala como dos apps (spec `specs/04-pwa-inquilinos-y-admin.md` del
 - Cualquier request a un host no mockeado se aborta y hace fallar el test.
 - Los datos de prueba son ficticios (prefijo `[TEST]`).
 - Para depurar: `npx playwright test --ui` o `npx playwright test e2e/login.spec.js`.
-- `accounts.google.com` responde con un script vacío. El test del botón de Google (`e2e/registro-inquilinos.spec.js`) solo corre si el servidor de desarrollo arrancó con `VITE_GOOGLE_CLIENT_ID` definida (por ejemplo `VITE_GOOGLE_CLIENT_ID=e2e-client npx playwright test`, sin otro `npm run dev` abierto en el puerto 5173); sin ella corre el test que comprueba que el botón no aparece.
+- `accounts.google.com` responde con un script vacío. Vite incrusta `VITE_GOOGLE_CLIENT_ID` en el bundle, y el servidor del puerto 5173 puede ser uno ya abierto con tu `.env`; por eso los tests de Google corren contra dos servidores que Playwright levanta siempre él mismo (`e2e/support/servers.js`, nunca reutilizados): el 5183 con un Client ID falso y el 5184 sin ninguno. Las variables del entorno del proceso le ganan al `.env`, así que el resultado no depende de tu `.env`. Esos dos puertos tienen que estar libres.
