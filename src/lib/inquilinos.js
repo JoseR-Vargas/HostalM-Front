@@ -49,13 +49,24 @@ function checkEmail2(email, email2) {
   return null;
 }
 
-/** Field errors of the tenant form; `{}` when valid. */
-export function validateInquilino({ nombre, apellido, dni, email, email2, fechaEntrada }) {
-  return withoutEmpty({
+/** Errors of the person fields shared by every tenant form (admin and tenant registration). */
+export function personaErrors({ nombre, apellido, dni }) {
+  return {
     nombre: checkText(nombre, MAX_NOMBRE, 'Ingresá el nombre'),
     apellido: checkText(apellido, MAX_NOMBRE, 'Ingresá el apellido'),
     dni: checkDni(dni),
-    email: isValidEmail(String(email ?? '').trim()) ? null : 'Ingresá un correo válido',
+  };
+}
+
+export const emailError = (email) => (isValidEmail(String(email ?? '').trim()) ? null : 'Ingresá un correo válido');
+
+export { withoutEmpty };
+
+/** Field errors of the tenant form; `{}` when valid. */
+export function validateInquilino({ nombre, apellido, dni, email, email2, fechaEntrada }) {
+  return withoutEmpty({
+    ...personaErrors({ nombre, apellido, dni }),
+    email: emailError(email),
     email2: checkEmail2(email, email2),
     fechaEntrada: fechaEntrada ? null : 'Ingresá la fecha de entrada',
   });
@@ -81,6 +92,31 @@ export const updateInquilino = (token, id, body) =>
 
 export const liberarInquilino = (token, id, { fechaSalida }) =>
   request(`${INQUILINOS_PATH}/${id}/liberar`, { method: 'POST', json: { fechaSalida }, token });
+
+/** Current stays for the admin list (SPEC 05); `estado`: `pendiente`, `confirmado` or empty for all. */
+export const fetchInquilinos = (token, estado) =>
+  request(estado ? `${INQUILINOS_PATH}?estado=${estado}` : INQUILINOS_PATH, { token });
+
+/** Tenant added from `/admin/inquilinos`: with a sede and an optional unit. */
+export const createInquilinoAdmin = (token, body) => request(INQUILINOS_PATH, { method: 'POST', json: body, token });
+
+/** Resolves with `{ passwordTemporal }`, shown once. */
+export const resetInquilinoPassword = (token, id) =>
+  request(`${INQUILINOS_PATH}/${id}/reset-password`, { method: 'POST', token });
+
+export const ESTADO_LABELS = { pendiente: 'Pendiente', confirmado: 'Confirmado', sin_estadia: 'Sin estadía' };
+
+/** "05/03/2026" from a stored date (`YYYY-MM-DD` or an ISO timestamp at midnight UTC); `''` without a date. */
+export function formatFecha(value) {
+  const [year, month, day] = fechaInput(value).split('-');
+  return year && month && day ? `${day}/${month}/${year}` : '';
+}
+
+/** Free, active units of a sede, from GET /api/sedes (each unit carries its current `inquilino`). */
+export function unidadesLibres(sedes, sedeId) {
+  const sede = (Array.isArray(sedes) ? sedes : []).find((item) => item._id === sedeId);
+  return (sede?.unidades ?? []).filter((unidad) => unidad.activa !== false && !unidad.inquilino);
+}
 
 /** Receipt fields filled by a tenant: client, property and both emails (an absent second email clears it). */
 const fillFromInquilino = (inquilino, propiedad) => ({

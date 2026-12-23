@@ -35,7 +35,7 @@ test.describe('sedes', () => {
     await signIn();
     await page.goto(PAGE);
 
-    await expect(page.locator('.nav-link').last()).toHaveText('Sedes');
+    await expect(page.locator('.nav-link[aria-current="page"]')).toHaveText('Sedes');
     const principal = page.getByTestId('sede-card').filter({ hasText: 'Hostal Mayelewoo' });
     await expect(principal.getByText('Principal')).toBeVisible();
 

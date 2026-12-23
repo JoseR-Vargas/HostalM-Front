@@ -9,6 +9,7 @@ const ADMIN_PAGES = [
   '/admin/comprobante-pago',
   '/admin/comprobante-servicios',
   '/admin/sedes',
+  '/admin/inquilinos',
 ];
 const TENANT_PAGES = ['/', '/app', '/app/vouchers', '/app/medidores'];
 
@@ -49,6 +50,10 @@ describe('bannerAppForPath', () => {
 
   it.each(['/admin/login', ...ADMIN_PAGES])('%s shows the admin banner', (path) => {
     expect(bannerAppForPath(path)).toBe('admin');
+  });
+
+  it.each(['/app/registro', '/app/login', '/app/perfil', '/app/registro/google'])('%s belongs to the tenant app', (path) => {
+    expect(appForPath(path)).toBe('inquilinos');
   });
 
   it('shows no banner on paths outside both lists', () => {

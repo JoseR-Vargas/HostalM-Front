@@ -10,6 +10,12 @@ export const MAX_VOUCHERS_TOTAL_BYTES = 50 * 1024 * 1024;
 // Admin token key (shared with the original app): sessionStorage in the browser, localStorage in the installed app.
 export const TOKEN_STORAGE_KEY = 'mayelewoo_admin_token';
 
+// Tenant token (SPEC 05): always localStorage, apart from the admin session.
+export const INQUILINO_TOKEN_STORAGE_KEY = 'mayelewoo_inquilino_token';
+
+// Data of a first Google login, kept until «Completá tu perfil» finishes (survives a reload).
+export const REGISTRO_GOOGLE_STORAGE_KEY = 'mayelewoo_registro_google';
+
 export const HOSTAL_NAME = 'Hostal Mayelewoo';
 export const WHATSAPP_NUMBER = '5493516664584';
 

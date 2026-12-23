@@ -22,6 +22,7 @@ export const ADMIN_LINKS = [
   { to: PATHS.comprobantePago, label: 'Alquiler' },
   { to: PATHS.calcularPago, label: 'Calcular Pago' },
   { to: PATHS.sedes, label: 'Sedes' },
+  { to: PATHS.inquilinos, label: 'Inquilinos' },
 ];
 
 /**

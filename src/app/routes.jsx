@@ -1,6 +1,10 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import ProtectedRoute from '../auth/ProtectedRoute';
 import AppHome from '../pages/AppHome';
+import AppLogin from '../pages/AppLogin';
+import AppPerfil from '../pages/AppPerfil';
+import AppRegistro from '../pages/AppRegistro';
+import AppRegistroGoogle from '../pages/AppRegistroGoogle';
 import CalcularPago from '../pages/CalcularPago';
 import CalculatorMedidor from '../pages/CalculatorMedidor';
 import ComprobantePago from '../pages/ComprobantePago';
@@ -8,6 +12,7 @@ import ComprobanteServicios from '../pages/ComprobanteServicios';
 import Dashboard from '../pages/Dashboard';
 import DashboardCalculator from '../pages/DashboardCalculator';
 import Home from '../pages/Home';
+import Inquilinos from '../pages/Inquilinos';
 import Login from '../pages/Login';
 import Sedes from '../pages/Sedes';
 import Vouchers from '../pages/Vouchers';
@@ -18,6 +23,11 @@ const PUBLIC_ROUTES = [
   { path: PATHS.appHome, element: <AppHome /> },
   { path: PATHS.vouchers, element: <Vouchers /> },
   { path: PATHS.medidores, element: <CalculatorMedidor /> },
+  // Tenant account (SPEC 05): `/app/perfil` checks the tenant session itself and opens `/app/login` without it.
+  { path: PATHS.appRegistro, element: <AppRegistro /> },
+  { path: PATHS.appRegistroGoogle, element: <AppRegistroGoogle /> },
+  { path: PATHS.appLogin, element: <AppLogin /> },
+  { path: PATHS.appPerfil, element: <AppPerfil /> },
   { path: PATHS.login, element: <Login /> },
 ];
 
@@ -28,6 +38,7 @@ const ADMIN_ROUTES = [
   { path: PATHS.comprobantePago, element: <ComprobantePago /> },
   { path: PATHS.comprobanteServicios, element: <ComprobanteServicios /> },
   { path: PATHS.sedes, element: <Sedes /> },
+  { path: PATHS.inquilinos, element: <Inquilinos /> },
 ];
 
 // URLs from before SPEC 04 (`/vouchers`, `/dashboard`...) and the `/xxx.html` URLs of the static app keep working.

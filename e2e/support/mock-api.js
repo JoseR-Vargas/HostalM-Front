@@ -36,6 +36,8 @@ function defaultHandlers() {
     ['POST', '/api/vouchers', { json: { success: true } }],
     ['GET', '/api/calculos-medidor', { json: { success: true, data: [] } }],
     ['GET', '/api/sedes', { json: { success: true, data: [] } }],
+    ['GET', '/api/sedes/opciones', { json: { success: true, data: [] } }],
+    ['GET', '/api/inquilinos', { json: { success: true, data: [] } }],
     ['POST', '/api/calculos-medidor', { json: { success: true } }],
     [
       'GET',
@@ -105,6 +107,12 @@ export class MockApi {
     }
     if (url.hostname === 'fonts.gstatic.com') {
       return route.fulfill({ status: 200, contentType: 'font/woff2', body: '' });
+    }
+    if (url.hostname === 'accounts.google.com') {
+      // Google Identity Services (SPEC 05), only loaded when VITE_GOOGLE_CLIENT_ID is set: an empty script stands in
+      // for it unless the test serves its own fake. Recorded so a test can check it was never requested.
+      this.requests.push({ method: 'GET', path: url.pathname, url: url.href, origin: url.origin });
+      return route.fulfill({ status: 200, contentType: 'text/javascript', body: '' });
     }
     if (url.hostname === 'wa.me') {
       // WhatsApp redirect on mobile: a blank page stands in for the real site.

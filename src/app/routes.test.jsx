@@ -79,7 +79,7 @@ describe('legacy URL redirects', () => {
 });
 
 describe('route access', () => {
-  it.each(['/', '/app', '/app/vouchers', '/app/medidores', '/admin/login'])('%s is public', (path) => {
+  it.each(['/', '/app', '/app/vouchers', '/app/medidores', '/admin/login', '/app/registro', '/app/login'])('%s is public', (path) => {
     expect(renderAt(path)).toBe(path);
   });
 
@@ -90,11 +90,27 @@ describe('route access', () => {
     '/admin/comprobante-pago',
     '/admin/comprobante-servicios',
     '/admin/sedes',
+    '/admin/inquilinos',
   ])('%s requires a token', (path) => {
     expect(renderAt(path)).toBe('/admin/login');
     cleanup();
     sessionStorage.setItem(KEY, 'abc');
     expect(renderAt(path)).toBe(path);
+  });
+});
+
+describe('tenant account pages (SPEC 05)', () => {
+  it('/app/perfil without a tenant session goes to /app/login', () => {
+    expect(renderAt('/app/perfil')).toBe('/app/login');
+  });
+
+  it('/app/registro/google without Google data goes to /app/registro', () => {
+    expect(renderAt('/app/registro/google')).toBe('/app/registro');
+  });
+
+  it('an admin session does not open the tenant profile', () => {
+    sessionStorage.setItem(KEY, 'abc');
+    expect(renderAt('/app/perfil')).toBe('/app/login');
   });
 });
 

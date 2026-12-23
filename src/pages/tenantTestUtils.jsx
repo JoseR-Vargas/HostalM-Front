@@ -1,0 +1,68 @@
+import { vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+
+/** Test helpers shared by the tenant account pages (SPEC 05). Not a test file itself. */
+
+export const API = 'http://localhost:3000';
+export const TOKEN_KEY = 'mayelewoo_inquilino_token';
+export const SEDES = [{ _id: 's1', nombre: 'Hostal Mayelewoo' }];
+
+export const PERFIL = {
+  nombre: 'Ana',
+  apellido: 'Paz',
+  dni: '30111222',
+  email: 'ana@example.com',
+  estado: 'pendiente',
+  sede: { _id: 's1', nombre: 'Hostal Mayelewoo' },
+  unidad: null,
+  fechaEntrada: '2026-03-15',
+};
+
+const reply = (body, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }));
+
+/**
+ * Mocks fetch with `routes`: `{ 'GET /api/sedes/opciones': { status, body } | (request) => { status, body } }`.
+ * A plain `body` without `status` answers 200. Returns the recorded requests.
+ */
+export function mockApi(routes) {
+  const requests = [];
+  vi.spyOn(globalThis, 'fetch').mockImplementation((url, init) => {
+    const { pathname, search } = new URL(url);
+    const request = {
+      method: init.method,
+      path: pathname + search,
+      body: init.body ? JSON.parse(init.body) : undefined,
+      auth: init.headers.Authorization,
+    };
+    requests.push(request);
+    const route = routes[`${init.method} ${pathname + search}`];
+    if (!route) return reply({ message: 'not mocked' }, 404);
+    const { status = 200, body } = typeof route === 'function' ? route(request) : route;
+    return reply(body, status);
+  });
+  return requests;
+}
+
+export const ok = (data, status = 200) => ({ status, body: { success: true, message: 'ok', data } });
+export const fail = (message, status) => ({ status, body: { success: false, message } });
+
+function LocationProbe() {
+  const { pathname } = useLocation();
+  return <output data-testid="location">{pathname}</output>;
+}
+
+export const currentPath = () => screen.getByTestId('location').textContent;
+
+/** Renders `element` at `path` (with optional router `state`); every other route shows its own path. */
+export function renderAt(path, element, { state } = {}) {
+  return render(
+    <MemoryRouter initialEntries={[{ pathname: path, state }]}>
+      <Routes>
+        <Route path={path} element={element} />
+        <Route path="*" element={<p>other page</p>} />
+      </Routes>
+      <LocationProbe />
+    </MemoryRouter>,
+  );
+}

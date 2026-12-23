@@ -34,7 +34,7 @@ test.describe('route guard', () => {
     await signIn();
     await page.goto('/admin/dashboard');
 
-    await expect(page.locator('.nav-link')).toHaveText(['Comprobantes', 'Servicios', 'Medidor', 'Alquiler', 'Calcular Pago', 'Sedes']);
+    await expect(page.locator('.nav-link')).toHaveText(['Comprobantes', 'Servicios', 'Medidor', 'Alquiler', 'Calcular Pago', 'Sedes', 'Inquilinos']);
 
     await page.getByRole('link', { name: 'Alquiler' }).click();
     await expect(page).toHaveURL(/\/admin\/comprobante-pago$/);

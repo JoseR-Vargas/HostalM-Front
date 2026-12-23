@@ -1,0 +1,475 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { AuthProvider } from '../auth/AuthContext';
+import Inquilinos from './Inquilinos';
+
+// The bell polls other endpoints; it has its own tests (NotificationBell.test.jsx).
+vi.mock('../components/NotificationBell', () => ({ default: () => null }));
+
+const TODAY = new Date().toLocaleDateString('en-CA');
+const RESET_TEXT = 'Contraseña temporal: Ab3dE5gH7j. Copiala ahora; no se vuelve a mostrar.';
+
+/** In-memory stand-in for the admin API of SPEC 05; `requests` records every call. */
+function fakeApi({ failWrites, failList } = {}) {
+  const db = {
+    sedes: [
+      { _id: 's1', nombre: 'Hostal Mayelewoo', direccion: 'Calle 1', principal: true, activa: true },
+      { _id: 's2', nombre: 'Anexo', direccion: 'Calle 2', principal: false, activa: true },
+      { _id: 's3', nombre: 'Viejo', direccion: 'Calle 3', principal: false, activa: false },
+    ],
+    unidades: [
+      { _id: 'u1', sede: 's1', tipo: 'habitacion', identificador: '4', activa: true },
+      { _id: 'u2', sede: 's1', tipo: 'apartamento', identificador: '2A', activa: true },
+      { _id: 'u3', sede: 's1', tipo: 'habitacion', identificador: '5', activa: false },
+      { _id: 'u9', sede: 's2', tipo: 'habitacion', identificador: '1', activa: true },
+    ],
+    inquilinos: [
+      {
+        _id: 'i1',
+        nombre: 'Jennifer',
+        apellido: 'Martínez',
+        dni: '12.345.678',
+        email: 'jen@example.com',
+        email2: 'jen2@example.com',
+        sede: 's1',
+        unidad: 'u1',
+        fechaEntrada: '2025-03-01T00:00:00.000Z',
+        tieneCuenta: false,
+      },
+      {
+        _id: 'i2',
+        nombre: 'Ana',
+        apellido: 'Paz',
+        dni: '30111222',
+        email: 'ana@example.com',
+        email2: null,
+        sede: 's1',
+        unidad: null,
+        fechaEntrada: '2026-03-15T00:00:00.000Z',
+        tieneCuenta: true,
+      },
+      {
+        _id: 'i3',
+        nombre: 'Luis',
+        apellido: 'Sosa',
+        dni: '40111222',
+        email: 'luis@example.com',
+        sede: null,
+        unidad: null,
+        fechaEntrada: '2026-03-10T00:00:00.000Z',
+        tieneCuenta: false,
+      },
+    ],
+  };
+  const requests = [];
+  const reply = (body, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }));
+  const ok = (data, status = 200) => reply({ success: true, message: 'ok', data }, status);
+  const vigentes = () => db.inquilinos.filter((i) => !i.fechaSalida);
+  const estado = (i) => (i.unidad ? 'confirmado' : 'pendiente');
+  const populate = (i) => {
+    const sede = db.sedes.find((s) => s._id === i.sede);
+    const unidad = db.unidades.find((u) => u._id === i.unidad);
+    return {
+      ...i,
+      estado: estado(i),
+      sede: sede ? { _id: sede._id, nombre: sede.nombre } : null,
+      unidad: unidad ? { _id: unidad._id, tipo: unidad.tipo, identificador: unidad.identificador } : null,
+    };
+  };
+
+  vi.spyOn(globalThis, 'fetch').mockImplementation((url, init) => {
+    const { pathname, searchParams } = new URL(url);
+    const body = init.body ? JSON.parse(init.body) : undefined;
+    requests.push({ method: init.method, path: pathname + (searchParams.size ? `?${searchParams}` : ''), body, auth: init.headers.Authorization });
+
+    if (failWrites && init.method !== 'GET') return reply({ success: false, message: failWrites }, 409);
+    if (init.method === 'GET' && pathname === '/api/inquilinos') {
+      if (failList) return reply({ success: false, message: failList }, 500);
+      const filtro = searchParams.get('estado');
+      return ok(vigentes().filter((i) => !filtro || estado(i) === filtro).map(populate));
+    }
+    if (init.method === 'GET' && pathname === '/api/sedes') {
+      return ok(
+        db.sedes.map((s) => ({
+          ...s,
+          unidades: db.unidades
+            .filter((u) => u.sede === s._id)
+            .map((u) => ({ ...u, inquilino: vigentes().find((i) => i.unidad === u._id) ?? null })),
+        })),
+      );
+    }
+    if (init.method === 'POST' && pathname === '/api/inquilinos') {
+      const { sedeId, unidadId, ...rest } = body;
+      const inquilino = {
+        _id: `i${db.inquilinos.length + 1}`,
+        ...rest,
+        sede: sedeId,
+        unidad: unidadId ?? null,
+        fechaEntrada: `${body.fechaEntrada}T00:00:00.000Z`,
+        tieneCuenta: false,
+      };
+      db.inquilinos.push(inquilino);
+      return ok(populate(inquilino), 201);
+    }
+    let match = pathname.match(/^\/api\/inquilinos\/(\w+)\/liberar$/);
+    if (init.method === 'POST' && match) {
+      const inquilino = db.inquilinos.find((i) => i._id === match[1]);
+      inquilino.fechaSalida = body.fechaSalida;
+      return ok(inquilino);
+    }
+    match = pathname.match(/^\/api\/inquilinos\/(\w+)\/reset-password$/);
+    if (init.method === 'POST' && match) return ok({ passwordTemporal: 'Ab3dE5gH7j' });
+    match = pathname.match(/^\/api\/inquilinos\/(\w+)$/);
+    if (init.method === 'PATCH' && match) {
+      const inquilino = db.inquilinos.find((i) => i._id === match[1]);
+      const { sedeId, unidadId, ...rest } = body;
+      Object.assign(inquilino, rest);
+      if (body.fechaEntrada) inquilino.fechaEntrada = `${body.fechaEntrada}T00:00:00.000Z`;
+      if (sedeId) inquilino.sede = sedeId;
+      if (unidadId) inquilino.unidad = unidadId;
+      return ok(populate(inquilino));
+    }
+    return reply({ message: 'not found' }, 404);
+  });
+  return { db, requests };
+}
+
+const renderPage = () =>
+  render(
+    <AuthProvider>
+      <MemoryRouter initialEntries={['/admin/inquilinos']}>
+        <Inquilinos />
+      </MemoryRouter>
+    </AuthProvider>,
+  );
+
+const writes = (requests) => requests.filter((r) => r.method !== 'GET');
+const listCalls = (requests) => requests.filter((r) => r.method === 'GET' && r.path.startsWith('/api/inquilinos')).map((r) => r.path);
+const row = (name) => screen.getByText(name).closest('tr');
+const cells = (name) => [...row(name).querySelectorAll('td')].slice(0, -1).map((td) => td.textContent);
+const names = () => [...document.querySelectorAll('#inquilinosTable tbody tr')].map((tr) => tr.querySelector('td').textContent);
+const dialog = () => document.querySelector('#inquilinosModal');
+const type = (id, value) => fireEvent.change(document.querySelector(`#${id}`), { target: { value } });
+const options = (id) => [...document.querySelector(`#${id}`).options].map((o) => [o.value, o.textContent]);
+const save = () => fireEvent.click(within(dialog()).getByRole('button', { name: 'Guardar' }));
+const loaded = () => waitFor(() => expect(names().length).toBeGreaterThan(0));
+
+beforeEach(() => sessionStorage.setItem('mayelewoo_admin_token', 'abc'));
+afterEach(() => {
+  cleanup();
+  sessionStorage.clear();
+  vi.restoreAllMocks();
+});
+
+describe('Inquilinos', () => {
+  it('has the «Inquilinos» link in the admin navbar, marked as the current page', () => {
+    fakeApi();
+    const { container } = renderPage();
+    const current = [...container.querySelectorAll('nav.nav-menu a[aria-current="page"]')];
+    expect(current.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Inquilinos', '/admin/inquilinos']]);
+  });
+
+  it('lists the current tenants with sede, unit, date, state and account, with the admin token', async () => {
+    const { requests } = fakeApi();
+    renderPage();
+    await loaded();
+
+    expect([...document.querySelectorAll('#inquilinosTable th')].map((th) => th.textContent)).toEqual([
+      'Nombre',
+      'DNI',
+      'Correo',
+      'Sede',
+      'Unidad',
+      'Fecha de registro',
+      'Estado',
+      'Cuenta',
+      'Acciones',
+    ]);
+    expect(cells('Jennifer Martínez')).toEqual([
+      'Jennifer Martínez',
+      '12.345.678',
+      'jen@example.com',
+      'Hostal Mayelewoo',
+      'Habitación 4',
+      '01/03/2025',
+      'Confirmado',
+      'Sin cuenta',
+    ]);
+    expect(cells('Ana Paz')).toEqual([
+      'Ana Paz',
+      '30111222',
+      'ana@example.com',
+      'Hostal Mayelewoo',
+      'Sin unidad',
+      '15/03/2026',
+      'Pendiente',
+      'Tiene cuenta',
+    ]);
+    expect(cells('Luis Sosa').slice(3, 5)).toEqual(['Sin sede', 'Sin unidad']);
+    expect(requests.find((r) => r.path === '/api/inquilinos')).toMatchObject({ method: 'GET', auth: 'Bearer abc' });
+  });
+
+  it('shows each action only where it applies', async () => {
+    fakeApi();
+    renderPage();
+    await loaded();
+    const actions = (name) => within(row(name)).getAllByRole('button').map((b) => b.textContent);
+    expect(actions('Jennifer Martínez')).toEqual(['Editar']);
+    expect(actions('Ana Paz')).toEqual(['Editar', 'Asignar unidad', 'Descartar', 'Resetear contraseña']);
+    expect(actions('Luis Sosa')).toEqual(['Editar', 'Asignar unidad', 'Descartar']);
+  });
+
+  it('filters by «Pendientes», «Confirmados» and «Todos»', async () => {
+    const { requests } = fakeApi();
+    renderPage();
+    await loaded();
+    const filtro = (label) => screen.getByRole('button', { name: label });
+    expect(filtro('Todos').getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.click(filtro('Pendientes'));
+    await waitFor(() => expect(names()).toEqual(['Ana Paz', 'Luis Sosa']));
+    expect(filtro('Pendientes').getAttribute('aria-pressed')).toBe('true');
+    expect(filtro('Todos').getAttribute('aria-pressed')).toBe('false');
+
+    fireEvent.click(filtro('Confirmados'));
+    await waitFor(() => expect(names()).toEqual(['Jennifer Martínez']));
+
+    fireEvent.click(filtro('Todos'));
+    await waitFor(() => expect(names()).toHaveLength(3));
+    expect(listCalls(requests)).toEqual([
+      '/api/inquilinos',
+      '/api/inquilinos?estado=pendiente',
+      '/api/inquilinos?estado=confirmado',
+      '/api/inquilinos',
+    ]);
+  });
+
+  it('says so when there are no tenants for the filter', async () => {
+    const { db } = fakeApi();
+    db.inquilinos.length = 0;
+    renderPage();
+    expect(await screen.findByText('No hay inquilinos para mostrar')).toBeTruthy();
+    expect(document.querySelector('#inquilinosTable')).toBeNull();
+  });
+
+  it('shows the error when the list does not load', async () => {
+    fakeApi({ failList: 'Error interno' });
+    renderPage();
+    expect((await screen.findByRole('alert')).textContent).toBe('Error interno');
+  });
+
+  it('«Agregar inquilino» without a unit creates a pending tenant, with today as the date', async () => {
+    const { requests } = fakeApi();
+    renderPage();
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar inquilino' }));
+
+    expect(within(dialog()).getByText('Agregar inquilino', { selector: '#inquilinosModalTitle' })).toBeTruthy();
+    expect(document.querySelector('#inquilinoFechaEntrada').value).toBe(TODAY);
+    expect(screen.getByLabelText('Fecha de registro')).toBe(document.querySelector('#inquilinoFechaEntrada'));
+    expect(options('inquilinoSede')).toEqual([
+      ['', 'Elegí la sede'],
+      ['s1', 'Hostal Mayelewoo'],
+      ['s2', 'Anexo'],
+    ]);
+    type('inquilinoNombre', ' Pedro ');
+    type('inquilinoApellido', 'Gómez');
+    type('inquilinoDni', '35.000.111');
+    type('inquilinoEmail', 'pedro@example.com');
+    type('inquilinoSede', 's1');
+    save();
+
+    await waitFor(() => expect(names()).toContain('Pedro Gómez'));
+    expect(cells('Pedro Gómez').slice(4, 7)).toEqual(['Sin unidad', TODAY.split('-').reverse().join('/'), 'Pendiente']);
+    expect(writes(requests)).toEqual([
+      {
+        method: 'POST',
+        path: '/api/inquilinos',
+        body: {
+          nombre: 'Pedro',
+          apellido: 'Gómez',
+          dni: '35.000.111',
+          email: 'pedro@example.com',
+          email2: '',
+          sedeId: 's1',
+          fechaEntrada: TODAY,
+        },
+        auth: 'Bearer abc',
+      },
+    ]);
+    expect(dialog().classList.contains('show')).toBe(false);
+  });
+
+  it('«Agregar inquilino» with a unit offers only the free active units of the sede and creates it confirmed', async () => {
+    const { requests } = fakeApi();
+    renderPage();
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar inquilino' }));
+    expect(document.querySelector('#inquilinoUnidad').disabled).toBe(true);
+
+    type('inquilinoSede', 's1');
+    expect(options('inquilinoUnidad')).toEqual([
+      ['', 'Sin unidad'],
+      ['u2', 'Apartamento 2A'],
+    ]);
+    type('inquilinoUnidad', 'u2');
+    type('inquilinoSede', 's2');
+    expect(document.querySelector('#inquilinoUnidad').value).toBe('');
+    expect(options('inquilinoUnidad')).toEqual([
+      ['', 'Sin unidad'],
+      ['u9', 'Habitación 1'],
+    ]);
+    type('inquilinoSede', 's1');
+    type('inquilinoUnidad', 'u2');
+    type('inquilinoNombre', 'Pedro');
+    type('inquilinoApellido', 'Gómez');
+    type('inquilinoDni', '35000111');
+    type('inquilinoEmail', 'pedro@example.com');
+    type('inquilinoFechaEntrada', '2026-02-01');
+    save();
+
+    await waitFor(() => expect(names()).toContain('Pedro Gómez'));
+    expect(cells('Pedro Gómez').slice(4, 7)).toEqual(['Apartamento 2A', '01/02/2026', 'Confirmado']);
+    expect(writes(requests)[0].body).toMatchObject({ sedeId: 's1', unidadId: 'u2', fechaEntrada: '2026-02-01' });
+  });
+
+  it('checks the form before sending', async () => {
+    const { requests } = fakeApi();
+    renderPage();
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar inquilino' }));
+    type('inquilinoFechaEntrada', '');
+    save();
+    for (const message of ['Ingresá el nombre', 'Ingresá el apellido', 'Ingresá el DNI', 'Ingresá un correo válido', 'Elegí la sede', 'Ingresá la fecha de registro']) {
+      expect(within(dialog()).getByText(message, { selector: '.error-message' })).toBeTruthy();
+    }
+    expect(writes(requests)).toEqual([]);
+  });
+
+  it('«Editar» a confirmed tenant changes the date but not the sede or the unit', async () => {
+    const { requests } = fakeApi();
+    renderPage();
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Editar Jennifer Martínez' }));
+
+    expect(within(dialog()).getByText('Editar inquilino', { selector: '#inquilinosModalTitle' })).toBeTruthy();
+    expect(document.querySelector('#inquilinoEmail2').value).toBe('jen2@example.com');
+    expect(document.querySelector('#inquilinoFechaEntrada').value).toBe('2025-03-01');
+    expect(document.querySelector('#inquilinoSede').value).toBe('s1');
+    expect(document.querySelector('#inquilinoSede').disabled).toBe(true);
+    expect(document.querySelector('#inquilinoUnidad').value).toBe('u1');
+    expect(document.querySelector('#inquilinoUnidad').disabled).toBe(true);
+    type('inquilinoFechaEntrada', '2025-02-20');
+    save();
+
+    await waitFor(() => expect(cells('Jennifer Martínez')[5]).toBe('20/02/2025'));
+    expect(writes(requests)).toEqual([
+      {
+        method: 'PATCH',
+        path: '/api/inquilinos/i1',
+        body: {
+          nombre: 'Jennifer',
+          apellido: 'Martínez',
+          dni: '12.345.678',
+          email: 'jen@example.com',
+          email2: 'jen2@example.com',
+          fechaEntrada: '2025-02-20',
+        },
+        auth: 'Bearer abc',
+      },
+    ]);
+  });
+
+  it('«Editar» a pending tenant can change its sede', async () => {
+    const { requests } = fakeApi();
+    renderPage();
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Editar Ana Paz' }));
+    expect(document.querySelector('#inquilinoSede').disabled).toBe(false);
+    type('inquilinoSede', 's2');
+    save();
+
+    await waitFor(() => expect(cells('Ana Paz')[3]).toBe('Anexo'));
+    expect(writes(requests)[0]).toMatchObject({
+      method: 'PATCH',
+      path: '/api/inquilinos/i2',
+      body: { nombre: 'Ana', email2: '', fechaEntrada: '2026-03-15', sedeId: 's2' },
+    });
+    expect(writes(requests)[0].body).not.toHaveProperty('unidadId');
+  });
+
+  it('shows the backend message in the modal and keeps it open', async () => {
+    fakeApi({ failWrites: 'El inquilino ya tiene unidad' });
+    renderPage();
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Editar Ana Paz' }));
+    save();
+    expect((await within(dialog()).findByRole('alert')).textContent).toBe('El inquilino ya tiene unidad');
+    expect(dialog().classList.contains('show')).toBe(true);
+  });
+
+  it('«Asignar unidad» offers the free active units of its sede and confirms the tenant', async () => {
+    const { requests } = fakeApi();
+    renderPage();
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Asignar unidad a Ana Paz' }));
+
+    expect(within(dialog()).getByText('Asignar unidad', { selector: '#inquilinosModalTitle' })).toBeTruthy();
+    expect(options('asignarUnidad')).toEqual([
+      ['', 'Elegí la unidad'],
+      ['u2', 'Apartamento 2A'],
+    ]);
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Asignar' }));
+    expect(within(dialog()).getByText('Elegí la unidad', { selector: '.error-message' })).toBeTruthy();
+    expect(writes(requests)).toEqual([]);
+
+    type('asignarUnidad', 'u2');
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Asignar' }));
+
+    await waitFor(() => expect(cells('Ana Paz').slice(4, 7)).toEqual(['Apartamento 2A', '15/03/2026', 'Confirmado']));
+    expect(writes(requests)).toEqual([{ method: 'PATCH', path: '/api/inquilinos/i2', body: { unidadId: 'u2' }, auth: 'Bearer abc' }]);
+  });
+
+  it('«Asignar unidad» says so when the sede has no free unit', async () => {
+    fakeApi();
+    renderPage();
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Asignar unidad a Luis Sosa' }));
+    expect(within(dialog()).getByText('No hay unidades libres en su sede.')).toBeTruthy();
+  });
+
+  it('«Descartar» closes the pending stay with today and removes it from the list', async () => {
+    const { requests } = fakeApi();
+    renderPage();
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Descartar Ana Paz' }));
+    expect(within(dialog()).getByText('Descartar inquilino', { selector: '#inquilinosModalTitle' })).toBeTruthy();
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Descartar' }));
+
+    await waitFor(() => expect(names()).toEqual(['Jennifer Martínez', 'Luis Sosa']));
+    expect(writes(requests)).toEqual([
+      { method: 'POST', path: '/api/inquilinos/i2/liberar', body: { fechaSalida: TODAY }, auth: 'Bearer abc' },
+    ]);
+  });
+
+  it('«Resetear contraseña» shows the temporary password once', async () => {
+    const { requests } = fakeApi();
+    renderPage();
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Resetear contraseña de Ana Paz' }));
+    expect(within(dialog()).getByText('Resetear contraseña', { selector: '#inquilinosModalTitle' })).toBeTruthy();
+    expect(writes(requests)).toEqual([]);
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Resetear' }));
+
+    expect(await within(dialog()).findByText(RESET_TEXT)).toBeTruthy();
+    expect(writes(requests)).toEqual([
+      { method: 'POST', path: '/api/inquilinos/i2/reset-password', body: undefined, auth: 'Bearer abc' },
+    ]);
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Cerrar' }));
+    expect(screen.queryByText(RESET_TEXT)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resetear contraseña de Ana Paz' }));
+    expect(screen.queryByText(RESET_TEXT)).toBeNull();
+  });
+});

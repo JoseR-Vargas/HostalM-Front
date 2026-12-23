@@ -111,7 +111,7 @@ afterEach(() => {
 });
 
 describe('Sedes', () => {
-  it('shows every admin section in the navbar, Sedes last', () => {
+  it('shows every admin section in the navbar, Inquilinos after Sedes', () => {
     fakeApi();
     const { container } = renderPage();
     expect([...container.querySelectorAll('nav.nav-menu a')].map((a) => a.textContent)).toEqual([
@@ -121,6 +121,7 @@ describe('Sedes', () => {
       'Alquiler',
       'Calcular Pago',
       'Sedes',
+      'Inquilinos',
     ]);
   });
 

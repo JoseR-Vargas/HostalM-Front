@@ -55,19 +55,22 @@ export function visibleSedes(sedes, showInactive) {
     .map((sede) => ({ ...sede, unidades: (sede.unidades ?? []).filter((unidad) => unidad.activa !== false) }));
 }
 
-function errorMessage(status, body) {
-  if (status === 401) return SESSION_EXPIRED_MESSAGE;
+function errorMessage(status, body, sessionErrors) {
+  if (status === 401 && sessionErrors) return SESSION_EXPIRED_MESSAGE;
   if (typeof body?.message === 'string') return body.message;
   if (Array.isArray(body?.message)) return body.message.join('. ');
   return `Error del servidor: ${status}`;
 }
 
-/** Calls the admin API; resolves with `data` and rejects with an Error carrying `status`. */
-export async function request(path, { method = 'GET', json, token }) {
+/**
+ * Calls the API; resolves with `data` and rejects with an Error carrying `status`.
+ * A 401 means an expired admin session, unless `sessionErrors` is false (logins: the backend message is shown).
+ */
+export async function request(path, { method = 'GET', json, token, sessionErrors = true }) {
   const response = await apiFetch(buildApiUrl(getApiBase(), path), { method, json, token });
   const body = await response.json().catch(() => null);
   if (!response.ok) {
-    const error = new Error(errorMessage(response.status, body));
+    const error = new Error(errorMessage(response.status, body, sessionErrors));
     error.status = response.status;
     throw error;
   }

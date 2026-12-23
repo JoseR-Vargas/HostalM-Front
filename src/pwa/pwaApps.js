@@ -28,6 +28,7 @@ export const PWA_APPS = {
       PATHS.comprobantePago,
       PATHS.comprobanteServicios,
       PATHS.sedes,
+      PATHS.inquilinos,
     ],
   },
 };

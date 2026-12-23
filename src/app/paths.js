@@ -11,6 +11,10 @@ export const PATHS = {
   appHome: TENANT_SCOPE,
   vouchers: `${TENANT_SCOPE}/vouchers`,
   medidores: `${TENANT_SCOPE}/medidores`,
+  appRegistro: `${TENANT_SCOPE}/registro`,
+  appRegistroGoogle: `${TENANT_SCOPE}/registro/google`,
+  appLogin: `${TENANT_SCOPE}/login`,
+  appPerfil: `${TENANT_SCOPE}/perfil`,
   login: `${ADMIN_SCOPE}/login`,
   dashboard: `${ADMIN_SCOPE}/dashboard`,
   dashboardCalculator: `${ADMIN_SCOPE}/dashboard-calculator`,
@@ -18,6 +22,7 @@ export const PATHS = {
   comprobantePago: `${ADMIN_SCOPE}/comprobante-pago`,
   comprobanteServicios: `${ADMIN_SCOPE}/comprobante-servicios`,
   sedes: `${ADMIN_SCOPE}/sedes`,
+  inquilinos: `${ADMIN_SCOPE}/inquilinos`,
 };
 
 /**

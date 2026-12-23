@@ -70,6 +70,7 @@ export const ADMIN_PAGES = [
   '/admin/comprobante-pago',
   '/admin/comprobante-servicios',
   '/admin/sedes',
+  '/admin/inquilinos',
 ];
 
 export const PUBLIC_PAGES = ['/', '/admin/login', '/app/vouchers', '/app/medidores'];

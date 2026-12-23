@@ -58,7 +58,11 @@ Las páginas de inquilinos viven bajo `/app` y las del admin bajo `/admin`, para
 | Ruta | Página | Acceso |
 |---|---|---|
 | `/` | Inicio (landing y formulario de contacto). Dentro de la app instalada redirige a `/app` | Público |
-| `/app` | Inicio de la app de inquilinos: «Medidores» y «Vouchers» | Público |
+| `/app` | Inicio de la app de inquilinos: «Medidores» y «Vouchers»; sin sesión de inquilino, «Registrarme como inquilino» e «Iniciar sesión»; con sesión, «Mi perfil» | Público |
+| `/app/registro` | Registro del inquilino: nombre, apellido, DNI, correo, contraseña (8 a 72 caracteres) y sede; botón «Continuar con Google» | Público |
+| `/app/login` | Inicio de sesión del inquilino (correo y contraseña, o Google) | Público |
+| `/app/registro/google` | «Completá tu perfil»: después del primer login con Google pide DNI y sede (nombre y apellido vienen precargados). Sin datos de Google redirige a `/app/registro` | Público |
+| `/app/perfil` | Perfil del inquilino, solo lectura: datos, sede, unidad, fecha de registro y estado. Sin sesión de inquilino redirige a `/app/login` | Inquilino |
 | `/app/vouchers` | Envío de vouchers de pago | Público |
 | `/app/medidores` | Calculadora de medidor de luz | Público |
 | `/admin/login` | Acceso administrador | Público |
@@ -68,6 +72,7 @@ Las páginas de inquilinos viven bajo `/app` y las del admin bajo `/admin`, para
 | `/admin/comprobante-pago` | Comprobante de alquiler (PDF, opcionalmente enviado por email) | Admin |
 | `/admin/comprobante-servicios` | Comprobante de servicios (PDF, opcionalmente enviado por email) | Admin |
 | `/admin/sedes` | Sedes, unidades e inquilinos | Admin |
+| `/admin/inquilinos` | Inquilinos vigentes con filtro «Todos» / «Pendientes» / «Confirmados»: «Agregar inquilino», «Editar» (incluida la fecha de registro), «Asignar unidad» y «Descartar» a los pendientes, «Resetear contraseña» a los que tienen cuenta | Admin |
 
 - **URLs antiguas:** las rutas anteriores a la SPEC 04 (`/vouchers`, `/calculator-medidor`, `/login`, `/dashboard`, `/sedes`...), sus variantes `.html` y `/index.html` redirigen a la ruta nueva conservando `?query` y `#hash`. Los links que ya se mandaron a los inquilinos siguen funcionando.
 - **Páginas eliminadas:** `/contadores-luz` y `/dashboard-luz` (con o sin `.html`) eran páginas huérfanas; redirigen a `/`.
@@ -99,6 +104,19 @@ Orden de prioridad (de mayor a menor):
 - Al abrir, un JWT cuyo `exp` ya pasó se descarta y se pide el login de nuevo.
 - `ProtectedRoute` solo comprueba que exista el token; el logout lo elimina. Al entrar a una ruta Admin además llama a `GET /health` una vez (precalienta el backend; sin UI, los errores se ignoran).
 
+### Sesión del inquilino (SPEC 05)
+
+- Registro, login y perfil usan `POST /api/auth/inquilinos/registro`, `POST /api/auth/inquilinos/login`, `POST /api/auth/google`, `POST /api/auth/inquilinos/registro/google` y `GET /api/auth/inquilinos/me`. El select «Sede» se carga de `GET /api/sedes/opciones` (público); si falla, se muestra «No se pudieron cargar las sedes. Intentá de nuevo.» con «Reintentar».
+- El token del inquilino se guarda en `localStorage` bajo `mayelewoo_inquilino_token`, separado del token del admin (`src/auth/inquilinoSession.js`). Un JWT vencido se descarta. Si `/me` responde 401, se borra la sesión y se vuelve a `/app/login`.
+- Los datos del primer login con Google (`registroToken`, nombre, apellido, correo) viajan en el estado del router y en `sessionStorage` (`mayelewoo_registro_google`), así una recarga de «Completá tu perfil» no los pierde.
+- Medidores y Vouchers siguen siendo públicos; no usan la sesión del inquilino.
+
+### Login con Google
+
+- Variable opcional `VITE_GOOGLE_CLIENT_ID` (el mismo OAuth Client ID que `GOOGLE_CLIENT_ID` del backend; ver los pasos para crearlo en el `README.md` del backend). Vite la incrusta en el build, así que hay que definirla en Netlify para producción y en `.env.local` para desarrollo.
+- Sin la variable, el botón «Continuar con Google» no aparece y no se carga nada de Google; el registro con contraseña funciona igual.
+- Con la variable, `src/components/GoogleSignInButton.jsx` carga `https://accounts.google.com/gsi/client` solo en `/app/registro` y `/app/login`. El Client ID debe tener autorizados los orígenes de JavaScript del sitio (por ejemplo `https://hostalmayelewoo.netlify.app` y `http://localhost:5173`).
+
 ## PWA (apps instalables)
 
 El sitio se instala como dos apps (spec `specs/04-pwa-inquilinos-y-admin.md` del backend):
@@ -125,6 +143,7 @@ El sitio se instala como dos apps (spec `specs/04-pwa-inquilinos-y-admin.md` del
 | Publish directory | `dist` |
 | Rewrites | `netlify.toml` envía todas las rutas a `/index.html` (SPA); los archivos que existen, como `/sw.js` y los manifests, se sirven antes |
 | Variable `VITE_API_URL` | Sin definir (ver arriba) |
+| Variable `VITE_GOOGLE_CLIENT_ID` | El OAuth Client ID de Google (opcional; sin ella no hay botón de Google) |
 
 `vercel.json` (mismo rewrite SPA) se conserva por si se despliega el frontend en Vercel.
 
@@ -134,3 +153,4 @@ El sitio se instala como dos apps (spec `specs/04-pwa-inquilinos-y-admin.md` del
 - Cualquier request a un host no mockeado se aborta y hace fallar el test.
 - Los datos de prueba son ficticios (prefijo `[TEST]`).
 - Para depurar: `npx playwright test --ui` o `npx playwright test e2e/login.spec.js`.
+- `accounts.google.com` responde con un script vacío. El test del botón de Google (`e2e/registro-inquilinos.spec.js`) solo corre si el servidor de desarrollo arrancó con `VITE_GOOGLE_CLIENT_ID` definida (por ejemplo `VITE_GOOGLE_CLIENT_ID=e2e-client npx playwright test`, sin otro `npm run dev` abierto en el puerto 5173); sin ella corre el test que comprueba que el botón no aparece.
