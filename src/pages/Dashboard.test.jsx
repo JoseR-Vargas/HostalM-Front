@@ -21,11 +21,24 @@ const renderPage = () =>
     </AuthProvider>,
   );
 
-const mockVouchers = (vouchers) => {
-  const fetchMock = vi.fn().mockResolvedValue(json({ success: true, data: vouchers }));
+/**
+ * Routes fetch: the list, then each file (`images[path]` is a status; 200 by default). Every file of the API origin
+ * (`/api/...` and the legacy `/uploads/...`) is admin only, so the page fetches it with the token (SPEC 08, backlog S2).
+ */
+const mockVouchers = (vouchers, images = {}) => {
+  const fetchMock = vi.fn((url) => {
+    const { pathname } = new URL(url);
+    if (pathname === '/api/vouchers') return Promise.resolve(json({ success: true, data: vouchers }));
+    const status = images[pathname] ?? 200;
+    return Promise.resolve(status === 200 ? new Response(new Blob(['png'], { type: 'image/png' })) : json({}, status));
+  });
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
 };
+const fileCalls = (fetchMock) => fetchMock.mock.calls.filter(([url]) => !url.endsWith('/api/vouchers'));
+const thumbSrc = (container) => container.querySelector('#voucherTableBody img')?.getAttribute('src');
+const { createObjectURL, revokeObjectURL } = URL;
+let created;
 const rows = (container) => [...container.querySelectorAll('#voucherTableBody tr')];
 const cells = (row) => [...row.querySelectorAll('td')].map((td) => td.textContent);
 const loaded = async (container) => waitFor(() => expect(rows(container).length).toBeGreaterThan(0));
@@ -46,9 +59,14 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.setItem('mayelewoo_admin_token', 'abc');
   vi.spyOn(console, 'error').mockImplementation(() => {});
+  created = 0;
+  URL.createObjectURL = vi.fn(() => `blob:foto-${++created}`);
+  URL.revokeObjectURL = vi.fn();
 });
 afterEach(() => {
   cleanup();
+  URL.createObjectURL = createObjectURL;
+  URL.revokeObjectURL = revokeObjectURL;
   sessionStorage.clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -120,7 +138,7 @@ describe('Dashboard', () => {
     expect(container.querySelector('#voucherTable')).toBeTruthy();
   });
 
-  it('renders image files as thumbnails on the API base and other files as links', async () => {
+  it('renders image files as thumbnails fetched from the API base and other files as links', async () => {
     mockVouchers([
       {
         ...ana,
@@ -134,9 +152,9 @@ describe('Dashboard', () => {
     const { container } = renderPage();
     await loaded(container);
 
+    await waitFor(() => expect(thumbSrc(container)).toBe('blob:foto-1'));
     const filesCell = rows(container)[0].querySelectorAll('td')[7];
     const img = filesCell.querySelector('img');
-    expect(img.getAttribute('src')).toBe('http://localhost:3000/uploads/vouchers/comp.png');
     expect(img.getAttribute('title')).toBe('Clic para ver completa');
 
     const links = [...filesCell.querySelectorAll('a')];
@@ -148,12 +166,10 @@ describe('Dashboard', () => {
   });
 
   it('builds the files from raw `fotos` when the voucher has no files', async () => {
-    mockVouchers([{ ...ana, files: undefined, fotos: ['raw.jpg'] }]);
+    const fetchMock = mockVouchers([{ ...ana, files: undefined, fotos: ['raw.jpg'] }]);
     const { container } = renderPage();
-    await loaded(container);
-    expect(container.querySelector('#voucherTableBody img').getAttribute('src')).toBe(
-      'http://localhost:3000/uploads/vouchers/raw.jpg',
-    );
+    await waitFor(() => expect(thumbSrc(container)).toBe('blob:foto-1'));
+    expect(fileCalls(fetchMock).map(([url]) => url)).toEqual(['http://localhost:3000/uploads/vouchers/raw.jpg']);
   });
 
   it('groups by createdAt and fechaHora as well', async () => {
@@ -203,14 +219,12 @@ describe('Dashboard', () => {
   it('opens the image modal from a thumbnail and closes it with the X or the backdrop', async () => {
     mockVouchers([ana]);
     const { container } = renderPage();
-    await loaded(container);
+    await waitFor(() => expect(thumbSrc(container)).toBe('blob:foto-1'));
     const modal = container.querySelector('#imageModal');
 
     fireEvent.click(container.querySelector('#voucherTableBody img'));
     expect(modal.classList.contains('show')).toBe(true);
-    expect(container.querySelector('#modalImage').getAttribute('src')).toBe(
-      'http://localhost:3000/uploads/vouchers/comp.png',
-    );
+    await waitFor(() => expect(container.querySelector('#modalImage').getAttribute('src')).toBe('blob:foto-2'));
     expect(container.querySelector('#modalImageName').textContent).toBe('comp.png');
 
     fireEvent.click(container.querySelector('#modalImage'));
@@ -224,10 +238,10 @@ describe('Dashboard', () => {
     expect(modal.classList.contains('show')).toBe(false);
   });
 
-  it('replaces a thumbnail that fails to load with a text link', async () => {
+  it('replaces a thumbnail that fails to load with a text link to the downloaded copy', async () => {
     mockVouchers([ana]);
     const { container } = renderPage();
-    await loaded(container);
+    await waitFor(() => expect(thumbSrc(container)).toBe('blob:foto-1'));
 
     fireEvent.error(container.querySelector('#voucherTableBody img'));
 
@@ -235,36 +249,13 @@ describe('Dashboard', () => {
     expect(filesCell.querySelector('img').style.display).toBe('none');
     const link = filesCell.querySelector('a');
     expect(link.textContent).toBe('comp.png');
-    expect(link.getAttribute('href')).toBe('http://localhost:3000/uploads/vouchers/comp.png');
+    expect(link.getAttribute('href')).toBe('blob:foto-1');
   });
 
   describe('photos served by the API (SPEC 08)', () => {
-    const { createObjectURL, revokeObjectURL } = URL;
     const nuevo = { ...ana, _id: 'v1', files: [{ name: 'comp.png', url: '/api/vouchers/v1/image/comp.png' }] };
-    let created;
-
-    /** Routes fetch: the list, then each image (`images[path]` is a status; 200 by default). */
-    const mockApiWithImages = (vouchers, images = {}) => {
-      const fetchMock = vi.fn((url) => {
-        const { pathname } = new URL(url);
-        if (pathname === '/api/vouchers') return Promise.resolve(json({ success: true, data: vouchers }));
-        const status = images[pathname] ?? 200;
-        return Promise.resolve(status === 200 ? new Response(new Blob(['png'], { type: 'image/png' })) : json({}, status));
-      });
-      vi.stubGlobal('fetch', fetchMock);
-      return fetchMock;
-    };
-    const imageCalls = (fetchMock) => fetchMock.mock.calls.filter(([url]) => url.includes('/image/'));
-
-    beforeEach(() => {
-      created = 0;
-      URL.createObjectURL = vi.fn(() => `blob:foto-${++created}`);
-      URL.revokeObjectURL = vi.fn();
-    });
-    afterEach(() => {
-      URL.createObjectURL = createObjectURL;
-      URL.revokeObjectURL = revokeObjectURL;
-    });
+    const mockApiWithImages = mockVouchers;
+    const imageCalls = fileCalls;
 
     it('loads the thumbnail with the admin token and shows it through an object url', async () => {
       const fetchMock = mockApiWithImages([nuevo]);
@@ -322,12 +313,46 @@ describe('Dashboard', () => {
       expect(apiLinks()).toEqual([]);
     });
 
-    it('old vouchers with an upload url keep a plain image, without a token request', async () => {
-      const fetchMock = mockApiWithImages([ana]);
+  });
+
+  describe('legacy upload files are admin only too (backlog S2)', () => {
+    const uploadUrls = (container) =>
+      [...container.querySelectorAll('a[href], img[src]')]
+        .map((el) => el.getAttribute('href') ?? el.getAttribute('src'))
+        .filter((url) => url.includes('/uploads/'));
+
+    it('a legacy voucher image is fetched with the admin token and no link or image points to /uploads/', async () => {
+      const old = { ...ana, files: [{ name: 'old.jpeg', url: 'http://localhost:3000/uploads/vouchers/old.jpeg' }] };
+      const fetchMock = mockVouchers([old]);
       const { container } = renderPage();
-      await loaded(container);
-      expect(container.querySelector('#voucherTableBody img').getAttribute('src')).toBe('http://localhost:3000/uploads/vouchers/comp.png');
-      expect(fetchMock).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(thumbSrc(container)).toBe('blob:foto-1'));
+
+      const [[url, init]] = fileCalls(fetchMock);
+      expect(url).toBe('http://localhost:3000/uploads/vouchers/old.jpeg');
+      expect(init.headers.Authorization).toBe('Bearer abc');
+      expect(uploadUrls(container)).toEqual([]);
+
+      fireEvent.click(container.querySelector('#voucherTableBody img'));
+      await waitFor(() => expect(container.querySelector('#modalImage').getAttribute('src')).toBe('blob:foto-2'));
+      fireEvent.error(container.querySelector('#voucherTableBody img'));
+      expect(rows(container)[0].querySelector('a').getAttribute('href')).toBe('blob:foto-1');
+      expect(uploadUrls(container)).toEqual([]);
+    });
+
+    it('a legacy non-image file is fetched with the token instead of a plain download link', async () => {
+      const pdf = { ...ana, files: [{ name: 'recibo.pdf', url: '/uploads/vouchers/recibo.pdf' }] };
+      const fetchMock = mockVouchers([pdf]);
+      const { container } = renderPage();
+      await waitFor(() => expect(fileCalls(fetchMock)).toHaveLength(1));
+      expect(fileCalls(fetchMock)[0][1].headers.Authorization).toBe('Bearer abc');
+      expect(uploadUrls(container)).toEqual([]);
+    });
+
+    it('a legacy file that answers 401 says «No se pudo cargar la foto.»', async () => {
+      mockVouchers([ana], { '/uploads/vouchers/comp.png': 401 });
+      const { container } = renderPage();
+      await waitFor(() => expect(rows(container)[0]?.querySelectorAll('td')[7].textContent).toBe('No se pudo cargar la foto.'));
+      expect(uploadUrls(container)).toEqual([]);
     });
   });
 });

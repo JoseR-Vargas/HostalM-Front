@@ -29,7 +29,7 @@ const PHOTO_ERROR = 'photo-error text-[0.8rem] text-[#dc3545] italic';
 /**
  * Image file: a clickable thumbnail. An image served by the API is loaded with the admin token (SPEC 08) and says
  * «No se pudo cargar la foto.» when it fails. When the browser cannot draw it, it becomes a text link: to the
- * downloaded copy (object URL) for an API file, to the URL itself for a legacy upload.
+ * downloaded copy (object URL) for a protected file (`/api/...` or legacy `/uploads/...`), to the URL itself otherwise.
  */
 function ImageThumbnail({ file, index, token, onOpen }) {
   const [failed, setFailed] = useState(false);
@@ -97,7 +97,7 @@ function VoucherRow({ voucher, apiBase, token, onOpenImage }) {
         {files.length === 0
           ? '—'
           : files.map((file, index) =>
-              // A file served by the API needs the admin token: it is always fetched, never a plain link (SPEC 08).
+              // A protected file (`/api/...`, legacy `/uploads/...`) needs the admin token: always fetched, never a plain link.
               file.url && (isImageFile(file.name) || needsAdminToken(file.url)) ? (
                 <ImageThumbnail key={index} file={file} index={index} token={token} onOpen={onOpenImage} />
               ) : (
