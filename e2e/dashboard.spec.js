@@ -101,9 +101,10 @@ test.describe('admin dashboard (vouchers)', () => {
     await expect(thumbs.nth(1)).toHaveAttribute('src', /^blob:/);
     await expect(thumbs.nth(0)).toHaveAttribute('alt', 'comp1.png');
 
-    // Raw `fotos` names are turned into upload URLs on the API base.
+    // Raw `fotos` names are turned into upload URLs on the API base. Each URL is compared once: in dev, React
+    // StrictMode mounts twice and the aborted first fetch is recorded or not depending on timing.
     const calls = mock.calls('GET', '/uploads/vouchers/:name');
-    expect(calls.map((request) => `${request.origin}${request.path}`).sort()).toEqual([
+    expect([...new Set(calls.map((request) => `${request.origin}${request.path}`))].sort()).toEqual([
       `${API}/uploads/vouchers/beto.jpg`,
       `${API}/uploads/vouchers/comp1.png`,
     ]);

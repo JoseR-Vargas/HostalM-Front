@@ -380,14 +380,23 @@ test.describe('meter calculator (tenant session, SPEC 08)', () => {
     }
 
     test('the button shows progress while sending', async ({ page, mock }) => {
-      mock.on('POST', '/api/calculos-medidor', { delayMs: 600, json: { success: true, data: { consumoCalculado: 60.5 } } });
+      // The response is held until the progress state was seen, so a slow machine can't skip it.
+      let release;
+      const held = new Promise((resolve) => {
+        release = resolve;
+      });
+      mock.on('POST', '/api/calculos-medidor', async () => {
+        await held;
+        return { json: { success: true, data: { consumoCalculado: 60.5 } } };
+      });
       await page.goto(PAGE);
-        await fillReadings(page, '1000.0', '1060.5');
+      await fillReadings(page, '1000.0', '1060.5');
       await attachPhotos(page);
       await submit(page);
 
       await expect(page.locator('#submitBtn')).toHaveText('Procesando...');
       await expect(page.locator('#submitBtn')).toBeDisabled();
+      release();
       await expect(page.locator('#resultModal')).toHaveClass(/show/);
       // Saved: this month's notice replaces the form and its button (SPEC 17).
       await expect(page.locator('#submitBtn')).toHaveCount(0);
