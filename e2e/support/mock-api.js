@@ -1,5 +1,30 @@
 import { PNG_BUFFER } from './files.js';
-import { parseMultipart } from './multipart.js';
+import { parseMultipart, textFields } from './multipart.js';
+
+/** Chain state of a stay without readings (SPEC 17): the next load is the initial one. */
+export const ANTERIOR_INICIAL = { inicial: true, medicionAnterior: null, origen: 'inicial', fecha: null, yaCargoEsteMes: false };
+
+const PRICE_PER_KWH = 439.26;
+const round2 = (value) => Math.round(value * 100) / 100;
+
+/**
+ * The saved reading the backend answers to POST /api/calculos-medidor (SPEC 17): it calculates the consumption and the
+ * amount itself. `anterior` is the chain's previous reading; the initial load sends it in the body.
+ */
+export function savedReading(request, anterior = 0) {
+  const fields = textFields(request.multipart ?? []);
+  const medicionAnterior = fields.medicionAnterior !== undefined ? Number(fields.medicionAnterior) : anterior;
+  const medicionActual = Number(fields.medicionActual);
+  const consumoCalculado = round2(medicionActual - medicionAnterior);
+  return {
+    _id: 'm-e2e',
+    medicionAnterior,
+    medicionActual,
+    consumoCalculado,
+    montoTotal: round2(consumoCalculado * PRICE_PER_KWH),
+    precioKWH: PRICE_PER_KWH,
+  };
+}
 
 /**
  * Every API of the app resolves to this origin on localhost (see src/lib/apiConfig.js),
@@ -40,7 +65,14 @@ function defaultHandlers() {
     ['GET', '/api/inquilinos', { json: { success: true, data: [] } }],
     // The tenant's latest loads on /app (SPEC 16): none unless a test says otherwise.
     ['GET', '/api/auth/inquilinos/me/cargas', { json: { success: true, data: { mediciones: [], vouchers: [] } } }],
-    ['POST', '/api/calculos-medidor', { json: { success: true } }],
+    // SPEC 17: the stay has no readings yet, and the backend answers the reading it saved.
+    ['GET', '/api/calculos-medidor/anterior', { json: { success: true, data: ANTERIOR_INICIAL } }],
+    ['POST', '/api/calculos-medidor', (request) => ({ status: 201, json: { success: true, data: savedReading(request) } })],
+    [
+      'PATCH',
+      '/api/inquilinos/:id/lectura-anterior',
+      (request) => ({ json: { success: true, data: { lecturaCorregida: { ...request.json, fecha: '2026-03-15T15:00:00.000Z' } } } }),
+    ],
     [
       'GET',
       '/api/calculos-medidor/:id/foto-anterior',
@@ -76,7 +108,8 @@ export class MockApi {
   /**
    * Overrides the response of `METHOD path` (`:param` segments allowed).
    * `response` is `{ status, json, body, contentType, headers, delayMs }` or a function
-   * `(request) => response`. The latest registration wins.
+   * `(request) => response` (it may return a promise, e.g. to hold a response until the test
+   * releases it). The latest registration wins.
    */
   on(method, path, response) {
     this.handlers.unshift({ method: method.toUpperCase(), path, response });
@@ -164,7 +197,7 @@ export class MockApi {
       });
     }
 
-    const response = typeof handler.response === 'function' ? handler.response(recorded) : handler.response;
+    const response = typeof handler.response === 'function' ? await handler.response(recorded) : handler.response;
     if (response.delayMs) await new Promise((resolve) => setTimeout(resolve, response.delayMs));
     if (response.abort) return route.abort(response.abort);
 

@@ -50,13 +50,14 @@ export function parseMeasurement(value) {
 }
 
 /**
- * True unless both readings are present and the current one is not greater
- * than the previous one.
+ * True when both readings are present and the current one is lower than the previous one (SPEC 17: an equal one is
+ * valid, with consumption 0). `anterior` may be the stored number of a chained reading.
  */
-export function isCurrentGreaterThanPrevious(anterior, actual) {
-  const previous = parseMeasurement(anterior);
-  const current = parseMeasurement(actual);
-  return !(current > 0 && previous > 0 && current <= previous);
+export function isCurrentBelowPrevious(anterior, actual) {
+  const previous = String(anterior ?? '').trim();
+  const current = String(actual ?? '').trim();
+  if (!previous || !current) return false;
+  return parseMeasurement(current) < parseMeasurement(previous);
 }
 
 export function isValidDni(value) {

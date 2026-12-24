@@ -1,8 +1,7 @@
 import { fakeOversizedPng, fakePng, fakeTextFile } from './support/files.js';
-import { expect, FIXED_NOW, PERFIL_CONFIRMADO, TENANT_TOKEN, test } from './support/fixtures.js';
+import { expect, PERFIL_CONFIRMADO, TENANT_TOKEN, test } from './support/fixtures.js';
 import { fileParts, textFields } from './support/multipart.js';
 
-const PRICE_PER_KWH = 439.26;
 const PAGE = '/app/medidores';
 
 // The identity sent with every reading comes from the stay of the signed-in tenant (SPEC 08); «Habitación» is the
@@ -61,7 +60,7 @@ test.describe('meter calculator (tenant session, SPEC 08)', () => {
     await expect(page.locator('#resultModal')).not.toHaveClass(/show/);
   });
 
-  test('a valid submit posts the multipart calculation and shows the result modal', async ({ page, mock }) => {
+  test('a valid initial submit posts both readings and photos and shows the result modal', async ({ page, mock }) => {
     await page.goto(PAGE);
     await fillReadings(page, '1000.0', '1060.5');
     await expect(page.locator('#calculationPreview')).toHaveClass(/show/);
@@ -78,6 +77,7 @@ test.describe('meter calculator (tenant session, SPEC 08)', () => {
     expect(request.headers.authorization).toBe(`Bearer ${TENANT_TOKEN}`);
     expect(request.headers['content-type']).toMatch(/^multipart\/form-data; boundary=/);
 
+    // SPEC 17: consumption, amount, price and date are calculated by the backend, not sent.
     expect(request.multipart.map((part) => part.name)).toEqual([
       'nombre',
       'apellido',
@@ -85,28 +85,10 @@ test.describe('meter calculator (tenant session, SPEC 08)', () => {
       'habitacion',
       'medicionAnterior',
       'medicionActual',
-      'consumoCalculado',
-      'montoTotal',
-      'precioKWH',
-      'fechaRegistro',
-      'timestamp',
       'fotoAnterior',
       'fotoActual',
     ]);
-
-    // Price math: consumption x 439.26.
-    const consumo = 1060.5 - 1000;
-    expect(textFields(request.multipart)).toEqual({
-      ...PERSON,
-      medicionAnterior: '1000',
-      medicionActual: '1060.5',
-      consumoCalculado: String(consumo),
-      montoTotal: String(consumo * PRICE_PER_KWH),
-      precioKWH: '439.26',
-      fechaRegistro: FIXED_NOW.replace('Z', '.000Z'),
-      timestamp: String(new Date(FIXED_NOW).getTime()),
-    });
-    expect(Number(textFields(request.multipart).montoTotal)).toBeCloseTo(26575.23, 2);
+    expect(textFields(request.multipart)).toEqual({ ...PERSON, medicionAnterior: '1000', medicionActual: '1060.5' });
 
     const files = fileParts(request.multipart);
     expect(files.map((file) => [file.name, file.filename, file.contentType])).toEqual([
@@ -176,7 +158,7 @@ test.describe('meter calculator (tenant session, SPEC 08)', () => {
     const fields = textFields(mock.calls('POST', '/api/calculos-medidor')[0].multipart);
     expect(fields.medicionAnterior).toBe('3565.9');
     expect(fields.medicionActual).toBe('3572.1');
-    expect(fields.consumoCalculado).toBe(String(3572.1 - 3565.9));
+    expect(fields).not.toHaveProperty('consumoCalculado');
   });
 
   test('measurement fields only accept digits and one separator', async ({ page }) => {
@@ -197,7 +179,7 @@ test.describe('meter calculator (tenant session, SPEC 08)', () => {
     );
   });
 
-  test('the result modal closes and the form is reset', async ({ page }) => {
+  test('the result modal closes and this month\'s notice replaces the form (SPEC 17)', async ({ page }) => {
     await page.goto(PAGE);
     await fillReadings(page, '1000.0', '1060.5');
     await attachPhotos(page);
@@ -209,14 +191,9 @@ test.describe('meter calculator (tenant session, SPEC 08)', () => {
     await page.locator('.close-modal').click();
     await expect(page.locator('#resultModal')).not.toHaveClass(/show/);
 
-    for (const field of ['medicionAnterior', 'medicionActual']) {
-      await expect(page.locator(`#${field}`)).toHaveValue('');
-    }
-    await expect(page.getByTestId('carga-identity')).toContainText(PERSON.nombre);
-    await expect(page.locator('#calculationPreview')).not.toHaveClass(/show/);
-    await expect(page.locator('#fotoAnteriorPreview')).toBeHidden();
-    await expect(photoGroup(page, 'fotoAnterior')).not.toHaveClass(/has-photo/);
-    await expect(page.locator('#fotoActual')).toHaveValue('');
+    expect(await page.evaluate(() => document.body.style.overflow)).toBe('');
+    await expect(page.getByText('Ya cargaste la medición de este mes.')).toBeVisible();
+    await expect(page.locator('#calculatorForm')).toHaveCount(0);
   });
 
   test('keeps the history locally; the identity always comes from the stay', async ({ page }) => {
@@ -228,7 +205,8 @@ test.describe('meter calculator (tenant session, SPEC 08)', () => {
 
     const history = await stored(page, 'meterCalculations');
     expect(history).toHaveLength(1);
-    expect(history[0]).toMatchObject({ ...PERSON, medicionAnterior: 1000, medicionActual: 1060.5, precioKWH: 439.26 });
+    // The saved values come from the backend's answer (SPEC 17).
+    expect(history[0]).toMatchObject({ ...PERSON, medicionAnterior: 1000, medicionActual: 1060.5, consumoCalculado: 60.5, precioKWH: 439.26 });
     expect(history[0]).not.toHaveProperty('fotoAnterior');
     expect(await stored(page, 'lastCalculation')).toMatchObject(PERSON);
 
@@ -278,7 +256,7 @@ test.describe('meter calculator (tenant session, SPEC 08)', () => {
         await expect(groupError(page, field)).toHaveText('Este campo es requerido');
       }
       await expect(photoGroup(page, 'fotoAnterior').locator('.error-message')).toHaveText(
-        'Debe cargar la foto del medidor del mes anterior',
+        'Subí la foto de la medición inicial',
       );
       await expect(photoGroup(page, 'fotoActual').locator('.error-message')).toHaveText(
         'Debe cargar la foto del medidor del mes actual',
@@ -293,26 +271,27 @@ test.describe('meter calculator (tenant session, SPEC 08)', () => {
       await expect(page.locator('#resultModal')).not.toHaveClass(/show/);
     });
 
-    test('a current reading that is not greater than the previous one is rejected', async ({ page, mock }) => {
+    test('a current reading lower than the initial one is rejected (SPEC 17)', async ({ page, mock }) => {
       await page.goto(PAGE);
-        await fillReadings(page, '1060.5', '1000.0');
+      await fillReadings(page, '1060.5', '1000.0');
       await expect(page.locator('#calculationPreview')).not.toHaveClass(/show/);
       await attachPhotos(page);
       await submit(page);
 
       await expect(group(page, 'medicionActual')).toHaveClass(/error/);
-      await expect(groupError(page, 'medicionActual')).toHaveText('La medición actual debe ser mayor a la anterior');
+      await expect(groupError(page, 'medicionActual')).toHaveText('La medición actual no puede ser menor que la anterior (1060.5)');
       expect(mock.calls('POST', '/api/calculos-medidor')).toHaveLength(0);
     });
 
-    test('equal readings are rejected too', async ({ page, mock }) => {
+    test('equal readings are accepted with a consumption of 0 (SPEC 17)', async ({ page, mock }) => {
       await page.goto(PAGE);
-        await fillReadings(page, '1000.0', '1000.0');
+      await fillReadings(page, '1000.0', '1000.0');
+      await expect(page.locator('#consumoCalculado')).toHaveText('0.0 kWh');
       await attachPhotos(page);
       await submit(page);
 
-      await expect(groupError(page, 'medicionActual')).toHaveText('La medición actual debe ser mayor a la anterior');
-      expect(mock.calls('POST', '/api/calculos-medidor')).toHaveLength(0);
+      await expect(page.locator('#modalAmount')).toHaveText('0.0 kWh');
+      expect(mock.calls('POST', '/api/calculos-medidor')).toHaveLength(1);
     });
 
     test('one missing photo is flagged on its own', async ({ page, mock }) => {
@@ -401,16 +380,26 @@ test.describe('meter calculator (tenant session, SPEC 08)', () => {
     }
 
     test('the button shows progress while sending', async ({ page, mock }) => {
-      mock.on('POST', '/api/calculos-medidor', { delayMs: 600, json: { success: true } });
+      // The response is held until the progress state was seen, so a slow machine can't skip it.
+      let release;
+      const held = new Promise((resolve) => {
+        release = resolve;
+      });
+      mock.on('POST', '/api/calculos-medidor', async () => {
+        await held;
+        return { json: { success: true, data: { consumoCalculado: 60.5 } } };
+      });
       await page.goto(PAGE);
-        await fillReadings(page, '1000.0', '1060.5');
+      await fillReadings(page, '1000.0', '1060.5');
       await attachPhotos(page);
       await submit(page);
 
       await expect(page.locator('#submitBtn')).toHaveText('Procesando...');
       await expect(page.locator('#submitBtn')).toBeDisabled();
+      release();
       await expect(page.locator('#resultModal')).toHaveClass(/show/);
-      await expect(page.locator('#submitBtn')).toHaveText('Enviar');
+      // Saved: this month's notice replaces the form and its button (SPEC 17).
+      await expect(page.locator('#submitBtn')).toHaveCount(0);
     });
   });
 });

@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import CargaIdentity from './CargaIdentity';
 import Modal, { ModalTitle } from './Modal';
-import { Banner, Button, Field, cls } from './ui';
+import { Banner, Button, Field, Spinner, cls } from './ui';
 import { validateMeterPhoto } from '../lib/files';
+import { formatFecha } from '../lib/inquilinoCargas';
 import {
   MEASUREMENT_FORMAT_ERROR,
   buildMeterCalculation,
+  fetchAnterior,
   getConsumptionPreview,
   saveCalculationHistory,
   submitMeterCalculation,
@@ -17,6 +19,20 @@ const EMPTY_READINGS = { medicionAnterior: '', medicionActual: '' };
 
 // The identity is fixed (it comes from the stay): its checks never apply to what the tenant types.
 const IDENTITY_FIELDS = ['nombre', 'apellido', 'dni', 'habitacion'];
+
+// What is shown instead of the form when the stay already has this month's reading (SPEC 17).
+const YA_CARGO_TENANT = 'Ya cargaste la medición de este mes.';
+const YA_CARGO_ADMIN = 'Este inquilino ya tiene la medición de este mes.';
+const ANTERIOR_ERROR = 'No se pudo cargar la medición anterior.';
+const NOTICE_CLASS = 'mb-6 rounded-lg border-l-4 border-primary bg-band px-4 py-3 text-[0.95rem] text-foreground';
+
+/** "Medición anterior: 2.45 (del 20/12/2026)", or "(corregida por el hostal el …)" after an admin correction. */
+function anteriorLabel({ medicionAnterior, origen, fecha }) {
+  const valor = `Medición anterior: ${medicionAnterior}`;
+  if (!fecha) return valor;
+  const dia = formatFecha(fecha);
+  return origen === 'correccion' ? `${valor} (corregida por el hostal el ${dia})` : `${valor} (del ${dia})`;
+}
 
 const PHOTO_ERROR_STYLE = { display: 'block', color: '#e74c3c', fontSize: '0.9rem', marginTop: '0.5rem' };
 
@@ -101,8 +117,14 @@ function PhotoUpload({ id, title, description, photo, error, onSelect }) {
  * - `identity`: `{ nombre, apellido, dni, email, habitacion }` of the stay, shown fixed (see `cargaIdentity`)
  * - `token`: the tenant's, or the admin's together with `inquilinoId`
  * - `onUnauthorized`: called when the backend answers 401 (expired session); without it the error is shown
+ *
+ * The previous reading comes from the stay's chain (SPEC 17, GET /api/calculos-medidor/anterior): the first load
+ * types the initial reading and its photo; the next ones show the stored reading as fixed text; once this month is
+ * loaded a notice replaces the form.
  */
 export default function MedicionForm({ identity, token, inquilinoId, onUnauthorized }) {
+  // { status: 'loading' } | { status: 'error', detail } | { status: 'loaded', data }
+  const [chain, setChain] = useState({ status: 'loading' });
   const [values, setValues] = useState(EMPTY_READINGS);
   const [errors, setErrors] = useState({});
   // { fotoAnterior: { file, preview }, fotoActual: { file, preview } }
@@ -110,9 +132,31 @@ export default function MedicionForm({ identity, token, inquilinoId, onUnauthori
   const [submitting, setSubmitting] = useState(false);
   const [resultKwh, setResultKwh] = useState(null);
 
-  const consumption = getConsumptionPreview(values.medicionAnterior, values.medicionActual);
+  const anterior = chain.status === 'loaded' ? chain.data : null;
+  const inicial = Boolean(anterior?.inicial);
+  const consumption = getConsumptionPreview(inicial ? values.medicionAnterior : anterior?.medicionAnterior, values.medicionActual);
   const modalOpen = resultKwh !== null;
   const closeResult = () => setResultKwh(null);
+
+  useEffect(() => {
+    let active = true;
+    setChain({ status: 'loading' });
+    fetchAnterior(token, inquilinoId)
+      .then((data) => active && setChain({ status: 'loaded', data }))
+      .catch((requestError) => {
+        if (!active) return;
+        if (requestError.status === 401 && onUnauthorized) {
+          onUnauthorized();
+          return;
+        }
+        // A 4xx carries the backend reason (e.g. «La estadía ya terminó»).
+        const clientError = requestError.status >= 400 && requestError.status < 500 && requestError.status !== 401;
+        setChain({ status: 'error', detail: clientError ? requestError.message : '' });
+      });
+    return () => {
+      active = false;
+    };
+  }, [token, inquilinoId, onUnauthorized]);
 
   // Block page scroll while the result dialog is open.
   useEffect(() => {
@@ -176,11 +220,13 @@ export default function MedicionForm({ identity, token, inquilinoId, onUnauthori
   const handleSubmit = async (event) => {
     event.preventDefault();
 
-    const formValues = { ...identity, ...values };
+    // A chained load never sends a previous reading: the backend takes it from the stay.
+    const formValues = { ...identity, ...values, ...(!inicial && { medicionAnterior: '' }) };
     const validationErrors = withoutKeys(
       validateMeterForm(formValues, {
         hasAnterior: Boolean(photos.fotoAnterior),
         hasActual: Boolean(photos.fotoActual),
+        ...(!inicial && { anterior: anterior.medicionAnterior }),
       }),
       IDENTITY_FIELDS,
     );
@@ -189,15 +235,17 @@ export default function MedicionForm({ identity, token, inquilinoId, onUnauthori
 
     setSubmitting(true);
     const calculation = buildMeterCalculation(formValues, {
-      fotoAnterior: photos.fotoAnterior.file,
+      fotoAnterior: photos.fotoAnterior?.file,
       fotoActual: photos.fotoActual.file,
     });
 
     try {
-      await submitMeterCalculation(calculation, { token, inquilinoId });
-      saveCalculationHistory(calculation);
-      setResultKwh(calculation.consumoCalculado);
+      const { data: saved = {} } = await submitMeterCalculation(calculation, { token, inquilinoId });
+      // The consumption and amount that count are the backend's (SPEC 17).
+      saveCalculationHistory({ ...calculation, ...saved });
+      setResultKwh(Number(saved.consumoCalculado) || 0);
       resetForm();
+      setChain((current) => ({ ...current, data: { ...current.data, yaCargoEsteMes: true } }));
     } catch (serverError) {
       if (serverError.status === 401 && onUnauthorized) {
         onUnauthorized();
@@ -215,10 +263,11 @@ export default function MedicionForm({ identity, token, inquilinoId, onUnauthori
     }
   };
 
-  const measurement = (id, label, placeholder) => (
+  const measurement = (id, label, placeholder, help) => (
     <Field
       id={id}
       label={label}
+      help={help}
       type="text"
       value={values[id]}
       error={Boolean(errors[id])}
@@ -231,11 +280,53 @@ export default function MedicionForm({ identity, token, inquilinoId, onUnauthori
     />
   );
 
-  return (
-    <>
+  const photoUpload = (id, title, description) => (
+    <PhotoUpload
+      id={id}
+      title={title}
+      description={description}
+      photo={photos[id]}
+      error={errors[id]}
+      onSelect={handlePhotoSelect(id)}
+    />
+  );
+
+  let content;
+  if (chain.status === 'loading') {
+    content = (
+      <div className="flex justify-center py-6">
+        <Spinner />
+      </div>
+    );
+  } else if (chain.status === 'error') {
+    content = (
+      <Banner tone="error" role="alert" className="mb-6 p-4">
+        <p>{ANTERIOR_ERROR}</p>
+        {chain.detail && <p>{chain.detail}</p>}
+      </Banner>
+    );
+  } else if (anterior.yaCargoEsteMes) {
+    content = (
+      <p data-testid="medicion-notice" className={NOTICE_CLASS}>
+        {inquilinoId ? YA_CARGO_ADMIN : YA_CARGO_TENANT}
+      </p>
+    );
+  } else {
+    content = (
       <form id="calculatorForm" onSubmit={handleSubmit}>
         <CargaIdentity identity={identity} />
-        {measurement('medicionAnterior', 'Medición del mes anterior *', 'Ej: 003565.3 o 003565,3')}
+        {inicial ? (
+          measurement(
+            'medicionAnterior',
+            'Medición inicial *',
+            'Ej: 003565.3 o 003565,3',
+            'Es la lectura del medidor al empezar tu estadía. Se carga una sola vez.',
+          )
+        ) : (
+          <p data-testid="medicion-anterior" className={NOTICE_CLASS}>
+            {anteriorLabel(anterior)}
+          </p>
+        )}
         {measurement('medicionActual', 'Medición del mes actual *', 'Ej: 003625.2 o 003625,2')}
 
         <div
@@ -252,28 +343,20 @@ export default function MedicionForm({ identity, token, inquilinoId, onUnauthori
         </div>
 
         <div className="my-6 grid gap-6">
-          <PhotoUpload
-            id="fotoAnterior"
-            title="Foto del medidor - Mes anterior *"
-            description="Sube la foto de la medición anterior"
-            photo={photos.fotoAnterior}
-            error={errors.fotoAnterior}
-            onSelect={handlePhotoSelect('fotoAnterior')}
-          />
-          <PhotoUpload
-            id="fotoActual"
-            title="Foto del medidor - Mes actual *"
-            description="Sube la foto de la medición actual"
-            photo={photos.fotoActual}
-            error={errors.fotoActual}
-            onSelect={handlePhotoSelect('fotoActual')}
-          />
+          {inicial && photoUpload('fotoAnterior', 'Foto de la medición inicial *', 'Sube la foto de la medición inicial')}
+          {photoUpload('fotoActual', 'Foto del medidor - Mes actual *', 'Sube la foto de la medición actual')}
         </div>
 
         <Button type="submit" id="submitBtn" disabled={submitting} processing={submitting}>
           {submitting ? 'Procesando...' : 'Enviar'}
         </Button>
       </form>
+    );
+  }
+
+  return (
+    <>
+      {content}
 
       <Modal
         id="resultModal"

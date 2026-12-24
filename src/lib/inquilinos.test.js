@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   cargaIdentity,
+  correccionPayload,
+  corregirLecturaAnterior,
   ESTADO_LABELS,
   borrarInquilino,
   buildReceiptOptions,
@@ -25,6 +27,7 @@ import {
   propiedadLabel,
   updateInquilino,
   validateInquilino,
+  validateCorreccion,
   validateLiberar,
 } from './inquilinos';
 
@@ -473,5 +476,42 @@ describe('cargaIdentity (SPEC 08)', () => {
 
   it('leaves the room empty without a unit', () => {
     expect(cargaIdentity({ nombre: 'A', apellido: 'B', dni: 1, email: 'a@b.c', unidad: null }).habitacion).toBe('');
+  });
+});
+
+describe('correction of the previous reading (SPEC 17)', () => {
+  it('validateCorreccion accepts a reading >= 0 and a reason of 3 to 200 characters', () => {
+    expect(validateCorreccion({ valor: '2.45', motivo: 'Lectura mal cargada' })).toEqual({});
+    expect(validateCorreccion({ valor: '0', motivo: 'abc' })).toEqual({});
+    expect(validateCorreccion({ valor: '2,45', motivo: ` ${'a'.repeat(200)} ` })).toEqual({});
+  });
+
+  it('validateCorreccion flags an invalid reading and a missing reason with the backend messages', () => {
+    const errors = { valor: 'Ingresá una lectura válida', motivo: 'Escribí el motivo de la corrección' };
+    expect(validateCorreccion({ valor: '', motivo: '' })).toEqual(errors);
+    expect(validateCorreccion({ valor: '-1', motivo: '  ab ' })).toEqual(errors);
+    expect(validateCorreccion({ valor: 'abc', motivo: 'a'.repeat(201) })).toEqual(errors);
+  });
+
+  it('correccionPayload sends the reading as a number and the trimmed reason', () => {
+    expect(correccionPayload({ valor: ' 2,45 ', motivo: '  Lectura mal cargada ' })).toEqual({ valor: 2.45, motivo: 'Lectura mal cargada' });
+  });
+
+  it('corregirLecturaAnterior sends PATCH /api/inquilinos/:id/lectura-anterior and resolves with the correction', async () => {
+    const lecturaCorregida = { valor: 2.45, motivo: 'Lectura mal cargada', fecha: '2026-12-20T14:03:00.000Z' };
+    const spy = mockFetch(json({ success: true, data: { lecturaCorregida } }));
+    await expect(corregirLecturaAnterior('abc', 'i1', { valor: 2.45, motivo: 'Lectura mal cargada' })).resolves.toEqual({ lecturaCorregida });
+    const [url, init] = spy.mock.calls[0];
+    expect([url, init.method, init.headers.Authorization, JSON.parse(init.body)]).toEqual([
+      `${BASE}/api/inquilinos/i1/lectura-anterior`,
+      'PATCH',
+      'Bearer abc',
+      { valor: 2.45, motivo: 'Lectura mal cargada' },
+    ]);
+  });
+
+  it('corregirLecturaAnterior rejects with the backend message', async () => {
+    mockFetch(json({ success: false, message: 'La estadía ya terminó' }, 409));
+    await expect(corregirLecturaAnterior('abc', 'i1', { valor: 1, motivo: 'abc' })).rejects.toMatchObject({ message: 'La estadía ya terminó', status: 409 });
   });
 });

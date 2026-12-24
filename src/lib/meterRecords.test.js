@@ -51,6 +51,11 @@ describe('getCalculoFotoUrl', () => {
 });
 
 describe('hasFoto', () => {
+  it('a chained reading shows the previous reading photo as its anterior (SPEC 17)', () => {
+    expect(hasFoto({ medicionPrevia: 'm1', fotoAnteriorData: null }, 'anterior')).toBe(true);
+    expect(hasFoto({ medicionPrevia: 'm1', fotoActualData: null }, 'actual')).toBe(false);
+  });
+
   it('requires a stored filename', () => {
     expect(hasFoto({ fotoAnteriorData: { filename: 'a.jpg' } }, 'anterior')).toBe(true);
     expect(hasFoto({ fotoAnteriorData: {} }, 'anterior')).toBe(false);
