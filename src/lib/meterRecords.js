@@ -21,10 +21,14 @@ export function getCalculoFotoUrl(id, kind) {
   return buildApiUrl(getApiBase(), `/api/calculos-medidor/${id}/foto-${kind}`);
 }
 
-/** True when the server stored a photo for that reading. */
+/**
+ * True when the server has a photo for that reading. A chained reading (SPEC 17) has no anterior
+ * photo of its own: the backend serves the previous reading's current photo instead.
+ */
 export function hasFoto(calculo, kind) {
   const data = kind === 'anterior' ? calculo.fotoAnteriorData : calculo.fotoActualData;
-  return Boolean(data && data.filename);
+  if (data && data.filename) return true;
+  return kind === 'anterior' && Boolean(calculo.medicionPrevia);
 }
 
 /**
