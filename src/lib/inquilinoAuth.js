@@ -1,5 +1,5 @@
 import { REGISTRO_GOOGLE_STORAGE_KEY } from './constants';
-import { emailError, personaErrors, withoutEmpty } from './inquilinos';
+import { emailError, fetchPdf, personaErrors, withoutEmpty } from './inquilinos';
 import { request } from './sedes';
 
 /** Tenant account API and forms (SPEC 05). Every call here is public except `fetchPerfil`. */
@@ -77,6 +77,11 @@ export const registrarConGoogle = (body) => publicRequest(REGISTRO_GOOGLE_PATH, 
 
 /** The tenant profile; rejects with `status: 401` when the token is no longer valid. */
 export const fetchPerfil = (token) => publicRequest(PERFIL_PATH, { token });
+
+export const MI_CONTRATO_PATH = '/api/auth/inquilinos/me/contrato';
+
+/** The PDF of the tenant's current stay (SPEC 17), as a Blob; a 401 keeps the backend message. */
+export const fetchMiContrato = (token) => fetchPdf(MI_CONTRATO_PATH, token, { sessionErrors: false });
 
 /** Keeps the first-Google-login data so a reload of «Completá tu perfil» does not lose it. */
 export function saveRegistroGoogle({ registroToken, nombre, apellido, email }) {

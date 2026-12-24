@@ -18,3 +18,9 @@ export function fakeTextFile(name = 'notas.txt') {
 export function fakeOversizedPng(name = 'gigante.png') {
   return { name, mimeType: 'image/png', buffer: Buffer.concat([PNG_BUFFER, Buffer.alloc(5 * 1024 * 1024)]) };
 }
+
+/** A PDF (starts with the `%PDF-` signature) of about `megabytes` MB, for the contract of SPEC 17. */
+export function fakePdf(name = 'contrato.pdf', megabytes = 1.5) {
+  const header = Buffer.from('%PDF-1.4\n');
+  return { name, mimeType: 'application/pdf', buffer: Buffer.concat([header, Buffer.alloc(Math.round(megabytes * 1024 * 1024) - header.length)]) };
+}

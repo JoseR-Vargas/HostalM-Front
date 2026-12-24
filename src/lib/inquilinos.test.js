@@ -8,7 +8,17 @@ import {
   buildReceiptOptions,
   createInquilino,
   createInquilinoAdmin,
+  abrirContrato,
+  contratoFilename,
+  contratoResumen,
+  contratoTooBig,
+  deleteContrato,
+  descargarContrato,
+  fetchContratoAdmin,
   fetchInquilinos,
+  uploadContrato,
+  vencimientoLabel,
+  vencimientoTexto,
   formatFecha,
   inquilinoLabel,
   resetInquilinoPassword,
@@ -273,6 +283,180 @@ describe('admin tenant list (SPEC 05)', () => {
     expect(unidadesLibres(sedes, 's1').map((u) => u._id)).toEqual(['u1', 'u4']);
     expect(unidadesLibres(sedes, 'missing')).toEqual([]);
     expect(unidadesLibres(undefined, 's1')).toEqual([]);
+  });
+});
+
+describe('contract of the stay (SPEC 17)', () => {
+  const { createObjectURL, revokeObjectURL } = URL;
+  afterEach(() => {
+    URL.createObjectURL = createObjectURL;
+    URL.revokeObjectURL = revokeObjectURL;
+  });
+
+  const pdfResponse = () => new Response('%PDF-1.4', { status: 200, headers: { 'Content-Type': 'application/pdf' } });
+
+  it('uploadContrato PUTs the file as the multipart field «contrato» with the admin token', async () => {
+    const data = { contrato: { tamano: 1024, subidoEn: '2026-12-23T15:00:00.000Z' } };
+    const spy = mockFetch(json({ success: true, data }));
+    const file = new File(['%PDF-1.4'], 'contrato.pdf', { type: 'application/pdf' });
+
+    await expect(uploadContrato('abc', 'i1', file)).resolves.toEqual(data);
+
+    const [url, init] = spy.mock.calls[0];
+    expect([url, init.method, init.headers.Authorization]).toEqual([`${BASE}/api/inquilinos/i1/contrato`, 'PUT', 'Bearer abc']);
+    expect(init.body).toBeInstanceOf(FormData);
+    expect([...init.body.keys()]).toEqual(['contrato']);
+    expect(init.body.get('contrato').name).toBe('contrato.pdf');
+  });
+
+  it('uploadContrato rejects with the backend message and status', async () => {
+    mockFetch(json({ success: false, message: 'El contrato debe ser un PDF' }, 400));
+    const file = new File(['hola'], 'a.txt', { type: 'text/plain' });
+    await expect(uploadContrato('abc', 'i1', file)).rejects.toMatchObject({ message: 'El contrato debe ser un PDF', status: 400 });
+  });
+
+  it('uploadContrato reports an expired admin session like every admin call', async () => {
+    mockFetch(json({ message: 'Unauthorized' }, 401));
+    const file = new File(['%PDF-'], 'c.pdf', { type: 'application/pdf' });
+    await expect(uploadContrato('abc', 'i1', file)).rejects.toMatchObject({
+      message: 'Tu sesión expiró. Iniciá sesión nuevamente.',
+      status: 401,
+    });
+  });
+
+  it('fetchContratoAdmin GETs the PDF with the admin token and resolves with a Blob', async () => {
+    const spy = mockFetch(pdfResponse());
+    const blob = await fetchContratoAdmin('abc', 'i1');
+    expect(blob).toBeInstanceOf(Blob);
+    expect(await blob.text()).toBe('%PDF-1.4');
+    const [url, init] = spy.mock.calls[0];
+    expect([url, init.method, init.headers.Authorization]).toEqual([`${BASE}/api/inquilinos/i1/contrato`, 'GET', 'Bearer abc']);
+  });
+
+  it('fetchContratoAdmin rejects with the 404 message when there is no contract', async () => {
+    mockFetch(json({ success: false, message: 'Todavía no hay contrato cargado' }, 404));
+    await expect(fetchContratoAdmin('abc', 'i1')).rejects.toMatchObject({ message: 'Todavía no hay contrato cargado', status: 404 });
+  });
+
+  it('deleteContrato DELETEs the contract with the admin token', async () => {
+    const spy = mockFetch(json({ success: true }));
+    await deleteContrato('abc', 'i1');
+    const [url, init] = spy.mock.calls[0];
+    expect([url, init.method, init.headers.Authorization]).toEqual([`${BASE}/api/inquilinos/i1/contrato`, 'DELETE', 'Bearer abc']);
+  });
+
+  it('contratoFilename is contrato-<normalized DNI>.pdf', () => {
+    expect(contratoFilename('12.345.678')).toBe('contrato-12345678.pdf');
+    expect(contratoFilename(' ab-12 3 ')).toBe('contrato-AB123.pdf');
+  });
+
+  it('contratoResumen shows the upload day and the size in MB with a decimal comma', () => {
+    expect(contratoResumen({ tamano: 1572864, subidoEn: '2026-12-23T15:00:00.000Z' })).toBe('Subido el 23/12/2026 · 1,5 MB');
+    expect(contratoResumen({ tamano: 10 * 1024 * 1024, subidoEn: '2026-01-05T12:00:00.000Z' })).toBe('Subido el 05/01/2026 · 10,0 MB');
+  });
+
+  it('contratoTooBig accepts up to 10 MB and rejects one byte more', () => {
+    expect(contratoTooBig({ size: 10 * 1024 * 1024 })).toBe(false);
+    expect(contratoTooBig({ size: 10 * 1024 * 1024 + 1 })).toBe(true);
+  });
+
+  it('abrirContrato opens the tab inside the click and gives it the Blob URL when it arrives', async () => {
+    const tab = { location: { href: '' }, close: vi.fn(), opener: 'me' };
+    const open = vi.spyOn(window, 'open').mockReturnValue(tab);
+    URL.createObjectURL = vi.fn(() => 'blob:contrato');
+    let resolve;
+    const pending = abrirContrato(() => new Promise((r) => (resolve = r)));
+
+    expect(open).toHaveBeenCalledWith('', '_blank');
+    expect(tab.location.href).toBe('');
+    resolve(new Blob(['%PDF-']));
+    await pending;
+    expect(tab.location.href).toBe('blob:contrato');
+    expect(tab.opener).toBeNull();
+  });
+
+  it('abrirContrato rejects without fetching when the tab cannot open', async () => {
+    vi.spyOn(window, 'open').mockReturnValue(null);
+    const load = vi.fn();
+    await expect(abrirContrato(load)).rejects.toThrow('No se pudo abrir el contrato.');
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it('abrirContrato closes the tab and rejects when the PDF does not arrive', async () => {
+    const tab = { location: { href: '' }, close: vi.fn() };
+    vi.spyOn(window, 'open').mockReturnValue(tab);
+    await expect(abrirContrato(() => Promise.reject(new Error('x')))).rejects.toThrow('No se pudo abrir el contrato.');
+    expect(tab.close).toHaveBeenCalled();
+  });
+
+  it('descargarContrato clicks an <a download="contrato-<dni>.pdf"> with the Blob URL', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:contrato');
+    URL.revokeObjectURL = vi.fn();
+    const clicked = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function click() {
+      clicked.push([this.getAttribute('href'), this.getAttribute('download'), this.isConnected]);
+    });
+
+    vi.useFakeTimers();
+    try {
+      await descargarContrato(() => Promise.resolve(new Blob(['%PDF-'])), '12.345.678');
+
+      expect(clicked).toEqual([['blob:contrato', 'contrato-12345678.pdf', true]]);
+      expect(document.querySelector('a[download]')).toBeNull();
+      // Safari/iOS may still be reading the Blob right after the click: the URL is released later.
+      expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(60_000);
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:contrato');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('descargarContrato rejects with «No se pudo abrir el contrato.» when the PDF does not arrive', async () => {
+    await expect(descargarContrato(() => Promise.reject(new Error('x')), '1')).rejects.toThrow('No se pudo abrir el contrato.');
+  });
+});
+
+describe('vencimientoLabel (SPEC 17)', () => {
+  const HOY = new Date(2026, 11, 23, 22, 30); // local evening: the label follows the local calendar day
+
+  it('is «Vencido» for a past date', () => {
+    expect(vencimientoLabel('2026-12-22', HOY)).toBe('Vencido');
+    expect(vencimientoLabel('2025-01-01', HOY)).toBe('Vencido');
+  });
+
+  it('is «Vence hoy» for today (0 days)', () => {
+    expect(vencimientoLabel('2026-12-23', HOY)).toBe('Vence hoy');
+  });
+
+  it('is «Vence en 1 día» for tomorrow', () => {
+    expect(vencimientoLabel('2026-12-24', HOY)).toBe('Vence en 1 día');
+  });
+
+  it('is «Vence en N días» up to 30 days, across a year change', () => {
+    expect(vencimientoLabel('2026-12-25', HOY)).toBe('Vence en 2 días');
+    expect(vencimientoLabel('2027-01-22', HOY)).toBe('Vence en 30 días');
+  });
+
+  it('is empty from 31 days on and without a date', () => {
+    expect(vencimientoLabel('2027-01-23', HOY)).toBe('');
+    expect(vencimientoLabel(null, HOY)).toBe('');
+  });
+
+  it('reads a stored ISO date at midnight UTC as that day', () => {
+    expect(vencimientoLabel('2026-12-24T00:00:00.000Z', HOY)).toBe('Vence en 1 día');
+  });
+
+  it('vencimientoTexto is the date with its label, only the date from 31 days on, or «—»', () => {
+    expect(vencimientoTexto('2027-01-22', HOY)).toBe('22/01/2027 · Vence en 30 días');
+    expect(vencimientoTexto('2026-12-01', HOY)).toBe('01/12/2026 · Vencido');
+    expect(vencimientoTexto('2027-01-23', HOY)).toBe('23/01/2027');
+    expect(vencimientoTexto(null, HOY)).toBe('—');
+  });
+
+  it('uses the current day by default', () => {
+    const today = new Date().toLocaleDateString('en-CA');
+    expect(vencimientoLabel(today)).toBe('Vence hoy');
   });
 });
 

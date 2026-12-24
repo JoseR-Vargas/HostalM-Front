@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import AdminHeader from '../components/AdminHeader';
 import BorrarInquilinoModal from '../components/BorrarInquilinoModal';
+import ContratoModal from '../components/ContratoModal';
 import { DataTable, EmptyState, Td, Tr } from '../components/DataTable';
 import Footer from '../components/Footer';
 import MedicionForm from '../components/MedicionForm';
@@ -10,6 +11,7 @@ import { Banner, Button, Field, PageSection, Spinner, cls } from '../components/
 import { useAuth } from '../auth/useAuth';
 import {
   ESTADO_LABELS,
+  VENCIMIENTO_ERROR,
   cargaIdentity,
   correccionPayload,
   corregirLecturaAnterior,
@@ -24,6 +26,7 @@ import {
   updateInquilino,
   validateCorreccion,
   validateInquilino,
+  vencimientoTexto,
 } from '../lib/inquilinos';
 import { sanitizeMeasurementInput } from '../lib/measurement';
 import { getDefaultReceiptDate as today } from '../lib/receipts';
@@ -35,7 +38,18 @@ const FILTROS = [
   { value: 'confirmado', label: 'Confirmados' },
 ];
 
-const COLUMNS = ['Nombre', 'DNI', 'Correo', 'Sede', 'Unidad', 'Fecha de registro', 'Estado', 'Cuenta', 'Acciones'];
+const COLUMNS = [
+  'Nombre',
+  'DNI',
+  'Correo',
+  'Sede',
+  'Unidad',
+  'Fecha de registro',
+  'Vencimiento del contrato',
+  'Estado',
+  'Cuenta',
+  'Acciones',
+];
 
 const MODAL_TITLES = {
   'inquilino:create': 'Agregar inquilino',
@@ -96,6 +110,7 @@ const inquilinoForm = (inquilino) => ({
   sedeId: inquilino.sede?._id ?? '',
   unidadId: inquilino.unidad?._id ?? '',
   fechaEntrada: fechaInput(inquilino.fechaEntrada),
+  fechaVencimientoContrato: fechaInput(inquilino.fechaVencimientoContrato),
 });
 
 /** Sede and unit can be chosen when adding a tenant and while it is pending (SPEC 05). */
@@ -114,6 +129,8 @@ function inquilinoPayload(values, modal) {
     ['nombre', 'apellido', 'dni', 'email', 'email2'].map((field) => [field, String(values[field] ?? '').trim()]),
   );
   const payload = { ...trimmed, fechaEntrada: values.fechaEntrada };
+  // The contract expiry (SPEC 17) is edited only on an existing stay; empty clears it.
+  if (modal.mode === 'edit') payload.fechaVencimientoContrato = values.fechaVencimientoContrato || null;
   if (!canChoosePlace(modal)) return payload;
   return { ...payload, sedeId: values.sedeId, ...(values.unidadId && { unidadId: values.unidadId }) };
 }
@@ -139,6 +156,8 @@ export default function Inquilinos() {
   const [notice, setNotice] = useState('');
   // «Cargar medición» / «Cargar voucher» (SPEC 08): { kind: 'medicion' | 'voucher', inquilino }
   const [carga, setCarga] = useState(null);
+  // «Contrato» (SPEC 17): the stay whose PDF is managed.
+  const [contratoDe, setContratoDe] = useState(null);
 
   // Only the latest load is shown when the filter changes quickly.
   const loadId = useRef(0);
@@ -177,6 +196,11 @@ export default function Inquilinos() {
   const openCarga = (kind, inquilino) => {
     setNotice('');
     setCarga({ kind, inquilino });
+  };
+
+  const openContrato = (inquilino) => {
+    setNotice('');
+    setContratoDe(inquilino);
   };
 
   const openBorrar = (inquilino) => {
@@ -233,7 +257,9 @@ export default function Inquilinos() {
       setModal(null);
       await load();
     } catch (error) {
-      setServerError(error.message);
+      // The expiry rule (SPEC 17) is shown under its field.
+      if (modal.kind === 'inquilino' && error.message === VENCIMIENTO_ERROR) setErrors({ fechaVencimientoContrato: error.message });
+      else setServerError(error.message);
     } finally {
       setSaving(false);
     }
@@ -299,6 +325,7 @@ export default function Inquilinos() {
                     <Td label="Sede">{inquilino.sede?.nombre ?? 'Sin sede'}</Td>
                     <Td label="Unidad">{inquilino.unidad ? unidadLabel(inquilino.unidad) : 'Sin unidad'}</Td>
                     <Td label="Fecha de registro">{formatFecha(inquilino.fechaEntrada)}</Td>
+                    <Td label="Vencimiento del contrato">{vencimientoTexto(inquilino.fechaVencimientoContrato)}</Td>
                     <Td label="Estado">
                       <span className={ESTADO_BADGES[inquilino.estado] ?? BADGE}>{ESTADO_LABELS[inquilino.estado] ?? inquilino.estado}</span>
                     </Td>
@@ -313,6 +340,15 @@ export default function Inquilinos() {
                           onClick={() => openModal({ kind: 'inquilino', mode: 'edit', inquilino }, inquilinoForm(inquilino))}
                         >
                           Editar
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          aria-label={`Contrato de ${nombre}`}
+                          onClick={() => openContrato(inquilino)}
+                        >
+                          Contrato
                         </Button>
                         {isConfirmed(inquilino) &&
                           Object.entries(CARGA_TITLES).map(([kind, cargaTitle]) => (
@@ -471,6 +507,17 @@ export default function Inquilinos() {
                 error={Boolean(errors.fechaEntrada)}
                 errorMessage={errors.fechaEntrada}
               />
+              {modal.mode === 'edit' && (
+                <Field
+                  id="inquilinoVencimientoContrato"
+                  label="Vencimiento del contrato (opcional)"
+                  type="date"
+                  value={values.fechaVencimientoContrato ?? ''}
+                  onChange={handleChange('fechaVencimientoContrato')}
+                  error={Boolean(errors.fechaVencimientoContrato)}
+                  errorMessage={errors.fechaVencimientoContrato}
+                />
+              )}
             </>
           )}
           {modal?.kind === 'asignar' &&
@@ -567,6 +614,8 @@ export default function Inquilinos() {
           </>
         )}
       </Modal>
+
+      <ContratoModal token={token} inquilino={contratoDe} onClose={() => setContratoDe(null)} onChanged={load} />
 
       <BorrarInquilinoModal token={token} inquilino={borrando} onClose={() => setBorrando(null)} onDeleted={handleBorrado} />
 

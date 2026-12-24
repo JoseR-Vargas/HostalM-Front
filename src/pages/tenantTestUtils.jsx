@@ -30,7 +30,8 @@ const reply = (body, status = 200) => Promise.resolve(new Response(JSON.stringif
 
 /**
  * Mocks fetch with `routes`: `{ 'GET /api/sedes/opciones': { status, body } | (request) => { status, body } }`.
- * A plain `body` without `status` answers 200. Returns the recorded requests.
+ * A plain `body` without `status` answers 200; `{ raw: () => Response }` answers that response (e.g. `pdf()`).
+ * Returns the recorded requests.
  */
 export function mockApi(routes) {
   const requests = [];
@@ -45,7 +46,9 @@ export function mockApi(routes) {
     requests.push(request);
     const route = routes[`${init.method} ${pathname + search}`];
     if (!route) return reply({ message: 'not mocked' }, 404);
-    const { status = 200, body } = typeof route === 'function' ? route(request) : route;
+    const answer = typeof route === 'function' ? route(request) : route;
+    if (answer.raw) return Promise.resolve(answer.raw());
+    const { status = 200, body } = answer;
     return reply(body, status);
   });
   return requests;
@@ -53,6 +56,10 @@ export function mockApi(routes) {
 
 export const ok = (data, status = 200) => ({ status, body: { success: true, message: 'ok', data } });
 export const fail = (message, status) => ({ status, body: { success: false, message } });
+/** A PDF answer, like GET /api/auth/inquilinos/me/contrato (SPEC 17). */
+export const pdf = () => ({
+  raw: () => new Response('%PDF-1.4', { status: 200, headers: { 'Content-Type': 'application/pdf' } }),
+});
 
 function LocationProbe() {
   const { pathname, search } = useLocation();
