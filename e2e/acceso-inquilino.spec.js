@@ -35,9 +35,8 @@ test.describe('«Inquilino» access and the tenant history (SPEC 16)', () => {
       json: {
         success: true,
         data: {
-          mediciones: [
-            { _id: 'm1', fechaRegistro: '2026-03-14T14:03:00.000Z', medicionAnterior: 100, medicionActual: 150, consumoCalculado: 50, montoTotal: 12500 },
-          ],
+          // Each reading comes with only its id and date (SPEC 18).
+          mediciones: [{ _id: 'm1', fechaRegistro: '2026-03-14T14:03:00.000Z' }],
           vouchers: [
             { _id: 'v2', timestamp: '2026-03-10T13:00:00.000Z', monto: 15000.5, ref4: '1234', estado: 'pendiente' },
             { _id: 'v1', timestamp: '2026-03-01T13:00:00.000Z', monto: 20000, ref4: '0042', estado: 'aprobado' },
@@ -47,7 +46,7 @@ test.describe('«Inquilino» access and the tenant history (SPEC 16)', () => {
     });
     await page.goto('/app');
 
-    await expect(historyRows(page, 'Mis mediciones')).toHaveText(['14/03/2026 · 100 → 150 · 50 kWh · $ 12.500']);
+    await expect(historyRows(page, 'Mis mediciones')).toHaveText(['14/03/2026']);
     await expect(historyRows(page, 'Mis vouchers')).toHaveText([
       '10/03/2026 · $ 15.000,50 · •••• 1234 · Pendiente',
       '01/03/2026 · $ 20.000 · •••• 0042 · Aprobado',
@@ -60,6 +59,26 @@ test.describe('«Inquilino» access and the tenant history (SPEC 16)', () => {
 
     await sections(page).getByRole('link', { name: /Medidores/ }).click();
     await expect(page).toHaveURL(/\/app\/medidores$/);
+  });
+
+  test('«Mis mediciones» shows only the load date, without readings, consumption or amount (SPEC 18)', async ({ page, mock, tenantSignIn }) => {
+    await tenantSignIn();
+    mock.on('GET', CARGAS_PATH, {
+      json: {
+        success: true,
+        data: {
+          mediciones: [
+            { _id: 'm2', fechaRegistro: '2026-03-14T14:03:00.000Z' },
+            { _id: 'm1', fechaRegistro: '2026-02-05T14:03:00.000Z' },
+          ],
+          vouchers: [],
+        },
+      },
+    });
+    await page.goto('/app');
+
+    await expect(historyRows(page, 'Mis mediciones')).toHaveText(['14/03/2026', '05/02/2026']);
+    for (const text of ['→', 'kWh', '$']) await expect(historyRows(page, 'Mis mediciones').filter({ hasText: text })).toHaveCount(0);
   });
 
   test('a confirmed tenant without loads sees the empty history', async ({ page, tenantSignIn }) => {
