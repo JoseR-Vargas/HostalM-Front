@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   computeCalculoMetrics,
+  deleteCalculo,
   fetchCalculos,
   filterCalculosByMonth,
-  formatCalculoDate,
+  formatCalculoFecha,
   formatDecimal1,
   getCalculoFotoUrl,
   hasFoto,
@@ -40,6 +41,37 @@ describe('fetchCalculos', () => {
   it('throws with the status on a non-2xx answer', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({}, 500)));
     await expect(fetchCalculos({ token: 'abc' })).rejects.toThrow('Error del servidor: 500');
+  });
+});
+
+describe('deleteCalculo (SPEC 18)', () => {
+  it('DELETEs /api/calculos-medidor/:id on the main backend with the admin token', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(json({ success: true, message: 'Medición borrada' }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(deleteCalculo('abc', 'c42')).resolves.toBeUndefined();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('http://localhost:3000/api/calculos-medidor/c42');
+    expect([init.method, init.headers.Authorization]).toEqual(['DELETE', 'Bearer abc']);
+  });
+
+  it.each([
+    [400, 'Id inválido'],
+    [404, 'Medición no encontrada'],
+    [403, 'Forbidden resource'],
+  ])('rejects with the backend message and status %i', async (status, message) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ success: false, message }, status)));
+    await expect(deleteCalculo('abc', 'c42')).rejects.toMatchObject({ status, message });
+  });
+
+  it('rejects a 401 as an expired admin session', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ message: 'Unauthorized' }, 401)));
+    await expect(deleteCalculo('old', 'c42')).rejects.toMatchObject({
+      status: 401,
+      message: 'Tu sesión expiró. Iniciá sesión nuevamente.',
+    });
   });
 });
 
@@ -85,14 +117,12 @@ describe('filterCalculosByMonth', () => {
   });
 });
 
-describe('formatCalculoDate', () => {
-  it('formats fechaRegistro (or createdAt) in es-AR and falls back to a dash', () => {
-    const iso = '2026-03-10T15:00:00Z';
-    const expected = new Date(iso).toLocaleDateString('es-AR');
-    expect(formatCalculoDate({ fechaRegistro: iso })).toBe(expected);
-    expect(formatCalculoDate({ createdAt: iso })).toBe(expected);
-    expect(formatCalculoDate({})).toBe('—');
-    expect(formatCalculoDate({ fechaRegistro: 'garbage' })).toBe('—');
+describe('formatCalculoFecha', () => {
+  it('shows dd/mm/aaaa on the hostal day, from fechaRegistro or createdAt, and falls back to a dash', () => {
+    expect(formatCalculoFecha({ fechaRegistro: '2026-03-05T15:00:00.000Z', createdAt: '2026-04-01T15:00:00.000Z' })).toBe('05/03/2026');
+    expect(formatCalculoFecha({ createdAt: '2026-03-01T02:00:00.000Z' })).toBe('28/02/2026');
+    expect(formatCalculoFecha({})).toBe('—');
+    expect(formatCalculoFecha({ fechaRegistro: 'garbage' })).toBe('—');
   });
 });
 

@@ -68,7 +68,7 @@ Las páginas de inquilinos viven bajo `/app` y las del admin bajo `/admin`, para
 | `/app/medidores` | Calculadora de medidor de luz de un inquilino confirmado. Sin sesión redirige a `/app/login?volver=/app/medidores` | Inquilino |
 | `/admin/login` | Acceso administrador | Público |
 | `/admin/dashboard` | Vouchers recibidos | Admin |
-| `/admin/dashboard-calculator` | Registros de medidores | Admin |
+| `/admin/dashboard-calculator` | Registros de medidores, con «Borrar» en cada fila (SPEC 18) | Admin |
 | `/admin/calcular-pago` | Calculadora de pago de electricidad | Admin |
 | `/admin/comprobante-pago` | Comprobante de alquiler (PDF, opcionalmente enviado por email) | Admin |
 | `/admin/comprobante-servicios` | Comprobante de servicios (PDF, opcionalmente enviado por email) | Admin |
@@ -80,6 +80,7 @@ Las páginas de inquilinos viven bajo `/app` y las del admin bajo `/admin`, para
 - Cualquier ruta desconocida redirige a `/`.
 - Las rutas Admin requieren sesión; sin token redirigen a `/admin/login`.
 - **Borrar inquilinos (SPEC 06):** «Borrar» abre el modal «Borrar inquilino» con nombre, apellido y DNI, y la advertencia «Se borran sus estadías y su cuenta. No se puede deshacer.». «Borrar definitivamente» llama a `DELETE /api/inquilinos/:id` con el token del admin (`borrarInquilino` en `src/lib/inquilinos.js`), cierra el modal, muestra «Inquilino borrado» y recarga la lista: el inquilino sale de `/admin/inquilinos` y su unidad queda «Disponible» en `/admin/sedes`. Si la API responde un error, su `message` se muestra dentro del modal. El botón queda deshabilitado mientras espera la respuesta. «Liberar» y «Descartar» no cambian: guardan la estadía como historial. El modal es `src/components/BorrarInquilinoModal.jsx`, el mismo en las dos páginas.
+- **Borrar mediciones (SPEC 18):** `/admin/dashboard-calculator` tiene una columna «Acciones» con «Borrar» en cada fila (aria-label `Borrar la medición de {Nombre} {Apellido}`). Abre el modal «Borrar medición»: «¿Borrar la medición de {Nombre} {Apellido} del {dd/mm/aaaa}? Se borran también sus fotos. No se puede deshacer.», con «Cancelar» y «Borrar». «Borrar» llama a `DELETE /api/calculos-medidor/:id` con el token del admin (`deleteCalculo` en `src/lib/meterRecords.js`) y dice «Borrando…» deshabilitado mientras espera. Al borrar, el modal se cierra y la fila sale de la lista sin recargar; las métricas del mes se recalculan. Si la API responde un error (por ejemplo `Medición no encontrada`), su `message` se muestra dentro del modal, que queda abierto, y la fila se mantiene. El borrado es definitivo e incluye las fotos; las mediciones siguientes no se recalculan. El modal es `src/components/BorrarMedicionModal.jsx`, con la misma forma que `BorrarInquilinoModal`.
 - **Comprobantes por email:** los dos formularios de comprobante tienen «Correo destinatario» y «Correo destinatario 2 (opcional)». El PDF siempre se descarga; si hay al menos un correo, ese mismo PDF se envía a `POST /api/comprobantes/enviar` con el token del admin (ver la spec `specs/01-envio-comprobantes-por-email.md` del backend). Si el envío falla, la descarga ya ocurrió y se muestra un aviso.
 
 ## Configuración de la API
@@ -135,7 +136,7 @@ Orden de prioridad (de mayor a menor):
 - **Menú público:** `HOME_LINKS` (`src/components/navLinks.js`) es «Inicio · Inquilino». «Inquilino» lleva a `/app`; Medidores y Vouchers ya no están en el menú porque piden la sesión del inquilino.
 - **`/app` sin sesión:** «Iniciá sesión para cargar tus mediciones y vouchers.», con «Registrarme como inquilino» e «Iniciar sesión». No muestra las tarjetas.
 - **`/app` con sesión:** «Elegí qué querés cargar.». Pide el perfil (`GET /api/auth/inquilinos/me`). Si es confirmado (con unidad), pide también `GET /api/auth/inquilinos/me/cargas` y muestra las tarjetas, «Mis mediciones» y «Mis vouchers» (las 10 más recientes de cada una, sin fotos) y «Mi perfil». Pendiente o sin estadía, el aviso de la SPEC 08 en lugar de las tarjetas y el historial.
-- **Filas:** medición `dd/mm/aaaa · 100 → 150 · 50 kWh · $ 12.500`; voucher `dd/mm/aaaa · $ 15.000,50 · •••• 1234 · Pendiente`. La fecha es el día en Córdoba y los montos usan `formatMoney` sin `,00` (`src/lib/inquilinoCargas.js`).
+- **Filas:** medición solo `dd/mm/aaaa`, sin lecturas, consumo ni monto (SPEC 18: `me/cargas` manda cada medición solo con `_id` y `fechaRegistro`); voucher `dd/mm/aaaa · $ 15.000,50 · •••• 1234 · Pendiente`. La fecha es el día en Córdoba y los montos usan `formatMoney` sin `,00` (`src/lib/inquilinoCargas.js`).
 - **Vacío y error:** «Todavía no cargaste mediciones.» / «Todavía no cargaste vouchers.»; si falla la lectura, «No se pudo cargar tu historial.». Solo aparecen las cargas de la estadía vigente; las viejas sin `inquilino` se suman cuando se vinculen (SPEC 09).
 - **Sesión vencida:** un `401` del perfil o del historial borra el token y `/app` vuelve a la vista sin sesión.
 

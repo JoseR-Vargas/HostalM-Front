@@ -1,18 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import AdminHeader from '../components/AdminHeader';
+import BorrarMedicionModal from '../components/BorrarMedicionModal';
 import { DataTable, EmptyState, Td, Tr } from '../components/DataTable';
 import Footer from '../components/Footer';
 import { Metric } from '../components/MetricCard';
 import Modal, { ModalTitle } from '../components/Modal';
 import MonthPager from '../components/MonthPager';
-import { cls, PageSection, SectionSubtitle, Spinner } from '../components/ui';
+import { Button, cls, PageSection, SectionSubtitle, Spinner } from '../components/ui';
 import { useAuth } from '../auth/useAuth';
 import { PHOTO_LOAD_ERROR, useAdminImage } from '../hooks/useAdminImage';
 import {
   computeCalculoMetrics,
   fetchCalculos,
   filterCalculosByMonth,
-  formatCalculoDate,
+  formatCalculoFecha,
   formatDecimal1,
   getCalculoFotoUrl,
   hasFoto,
@@ -36,6 +37,7 @@ const COLUMNS = [
   'Consumo (kWh)',
   'Fecha',
   'Fotos',
+  'Acciones',
 ];
 
 const PHOTO =
@@ -74,7 +76,7 @@ function ModalPhoto({ url, token }) {
   return <img id="modalImage" className="mx-auto block max-h-[70vh] w-auto max-w-full rounded-lg" src={image.src || undefined} alt="Foto ampliada" />;
 }
 
-function CalculoRow({ calculo, token, onOpenPhoto }) {
+function CalculoRow({ calculo, token, onOpenPhoto, onDelete }) {
   return (
     <Tr>
       <Td>{calculo.nombre}</Td>
@@ -84,7 +86,7 @@ function CalculoRow({ calculo, token, onOpenPhoto }) {
       <Td>{formatDecimal1(calculo.medicionAnterior)}</Td>
       <Td>{formatDecimal1(calculo.medicionActual)}</Td>
       <Td className="consumo-cell font-semibold">{formatDecimal1(calculo.consumoCalculado)}</Td>
-      <Td>{formatCalculoDate(calculo)}</Td>
+      <Td>{formatCalculoFecha(calculo)}</Td>
       <Td>
         <div className="flex flex-wrap gap-2">
           {PHOTO_KINDS.map(({ kind, label, missing }) =>
@@ -112,6 +114,17 @@ function CalculoRow({ calculo, token, onOpenPhoto }) {
           )}
         </div>
       </Td>
+      <Td>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          aria-label={`Borrar la medición de ${calculo.nombre} ${calculo.apellido}`}
+          onClick={() => onDelete(calculo)}
+        >
+          Borrar
+        </Button>
+      </Td>
     </Tr>
   );
 }
@@ -122,6 +135,8 @@ export default function DashboardCalculator() {
   const [loading, setLoading] = useState(true);
   const [loaded, setLoaded] = useState(false);
   const [photo, setPhoto] = useState(null);
+  // «Borrar» (SPEC 18): the reading waiting for confirmation.
+  const [borrando, setBorrando] = useState(null);
   const { monthKey, monthLabel, changeMonth } = useMonthPager({ capitalize: true });
 
   useEffect(() => {
@@ -143,6 +158,12 @@ export default function DashboardCalculator() {
 
     return () => controller.abort();
   }, [token]);
+
+  // The row leaves the in-memory list, so the month and its metrics are recomputed without reloading.
+  const handleBorrado = (deleted) => {
+    setCalculos((current) => current.filter((item) => item !== deleted));
+    setBorrando(null);
+  };
 
   const monthCalculos = useMemo(() => filterCalculosByMonth(calculos, monthKey), [calculos, monthKey]);
   const metrics = useMemo(() => computeCalculoMetrics(monthCalculos), [monthCalculos]);
@@ -174,7 +195,13 @@ export default function DashboardCalculator() {
         ) : (
           <DataTable id="calculatorTable" bodyId="calculatorTableBody" columns={COLUMNS}>
             {monthCalculos.map((calculo, index) => (
-              <CalculoRow key={calculo._id ?? index} calculo={calculo} token={token} onOpenPhoto={setPhoto} />
+              <CalculoRow
+                key={calculo._id ?? index}
+                calculo={calculo}
+                token={token}
+                onOpenPhoto={setPhoto}
+                onDelete={setBorrando}
+              />
             ))}
           </DataTable>
         )}
@@ -196,6 +223,8 @@ export default function DashboardCalculator() {
       >
         {photo && <ModalPhoto url={photo.url} token={token} />}
       </Modal>
+
+      <BorrarMedicionModal token={token} calculo={borrando} onClose={() => setBorrando(null)} onDeleted={handleBorrado} />
 
       <div
         id="loadingOverlay"

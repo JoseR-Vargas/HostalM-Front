@@ -1,13 +1,17 @@
 import { apiFetch } from './apiClient';
 import { buildApiUrl, getApiBase } from './apiConfig';
 import { filterByMonth, getRecordDate } from './dates';
+import { formatFecha } from './inquilinoCargas';
+import { request } from './sedes';
+
+const CALCULOS_PATH = '/api/calculos-medidor';
 
 // `fechaRegistro` is sent by the form; `createdAt` is set by the server.
 const DATE_FIELDS = ['fechaRegistro', 'createdAt'];
 
 /** GET /api/calculos-medidor (main backend). Sends the Bearer token when there is one. */
 export async function fetchCalculos({ token, signal } = {}) {
-  const response = await apiFetch(buildApiUrl(getApiBase(), '/api/calculos-medidor'), {
+  const response = await apiFetch(buildApiUrl(getApiBase(), CALCULOS_PATH), {
     token,
     signal,
   });
@@ -16,9 +20,15 @@ export async function fetchCalculos({ token, signal } = {}) {
   return body.data || [];
 }
 
+/**
+ * DELETE /api/calculos-medidor/:id with the admin token (SPEC 18): deletes the reading and its photos for good.
+ * Rejects with the backend message and its `status` (400 `Id inválido`, 404 `Medición no encontrada`).
+ */
+export const deleteCalculo = (token, id) => request(`${CALCULOS_PATH}/${id}`, { method: 'DELETE', token });
+
 /** Photo endpoint of a calculation. `kind` is `'anterior'` or `'actual'`. */
 export function getCalculoFotoUrl(id, kind) {
-  return buildApiUrl(getApiBase(), `/api/calculos-medidor/${id}/foto-${kind}`);
+  return buildApiUrl(getApiBase(), `${CALCULOS_PATH}/${id}/foto-${kind}`);
 }
 
 /**
@@ -41,9 +51,10 @@ export function filterCalculosByMonth(calculos, monthKey) {
   });
 }
 
-export function formatCalculoDate(calculo) {
+/** "dd/mm/aaaa" on the hostal day, as in «Mis mediciones»; a dash without a usable date. */
+export function formatCalculoFecha(calculo) {
   const date = getRecordDate(calculo, DATE_FIELDS);
-  return date ? date.toLocaleDateString('es-AR') : '—';
+  return date ? formatFecha(date) : '—';
 }
 
 export function formatDecimal1(value) {
