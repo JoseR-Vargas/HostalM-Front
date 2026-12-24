@@ -4,6 +4,7 @@ import { API, fail, mockApi, ok } from '../pages/tenantTestUtils';
 
 afterEach(() => vi.restoreAllMocks());
 
+// Older backends also sent the readings, consumption and amount (SPEC 16); SPEC 18 sends only `_id` and the date.
 const MEDICION = {
   _id: 'm1',
   fechaRegistro: '2026-12-20T14:03:00.000Z',
@@ -46,14 +47,14 @@ describe('formatFecha', () => {
 });
 
 describe('medicionRow', () => {
-  it('shows date · previous → current · kWh · amount', () => {
-    expect(medicionRow(MEDICION)).toBe('20/12/2026 · 100 → 150 · 50 kWh · $ 12.500');
+  it('shows only the load date (SPEC 18)', () => {
+    expect(medicionRow({ _id: 'm1', fechaRegistro: '2026-12-24T14:03:00.000Z' })).toBe('24/12/2026');
   });
 
-  it('keeps the decimals of readings, consumption and amount with a comma', () => {
-    expect(
-      medicionRow({ ...MEDICION, medicionAnterior: 100.5, medicionActual: 1150.25, consumoCalculado: 1049.75, montoTotal: 1234.5 }),
-    ).toBe('20/12/2026 · 100,5 → 1150,25 · 1049,75 kWh · $ 1.234,50');
+  it('shows no readings, consumption or amount even if an older backend still sends them', () => {
+    const row = medicionRow(MEDICION);
+    expect(row).toBe('20/12/2026');
+    expect(row).not.toMatch(/→|kWh|\$/);
   });
 });
 

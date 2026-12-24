@@ -11,14 +11,10 @@ const NO_STAY_TEXT = 'No tenés una estadía vigente.';
 const PERFIL_ROUTE = 'GET /api/auth/inquilinos/me';
 const CARGAS_ROUTE = 'GET /api/auth/inquilinos/me/cargas';
 
-const medicion = (day, overrides = {}) => ({
+// `me/cargas` sends each reading with only `_id` and `fechaRegistro` (SPEC 18).
+const medicion = (day) => ({
   _id: `m${day}`,
   fechaRegistro: `2026-12-${String(day).padStart(2, '0')}T14:03:00.000Z`,
-  medicionAnterior: 100,
-  medicionActual: 150,
-  consumoCalculado: 50,
-  montoTotal: 12500,
-  ...overrides,
 });
 const voucher = (day, overrides = {}) => ({
   _id: `v${day}`,
@@ -107,13 +103,13 @@ describe('AppHome with a confirmed tenant', () => {
     const requests = mockApi({
       [PERFIL_ROUTE]: ok(PERFIL_CONFIRMADO),
       [CARGAS_ROUTE]: ok({
-        mediciones: [medicion(20), medicion(5, { medicionAnterior: 50, medicionActual: 100, montoTotal: 1234.5 })],
+        mediciones: [medicion(20), medicion(5)],
         vouchers: [voucher(21), voucher(3, { monto: 20000, ref4: '0042', estado: 'aprobado' })],
       }),
     });
     const { container } = renderPage();
 
-    expect(await screen.findByText('20/12/2026 · 100 → 150 · 50 kWh · $ 12.500')).toBeTruthy();
+    expect(await screen.findByText('20/12/2026')).toBeTruthy();
     expect(subtitle()).toBe(SESSION_TEXT);
     expect(sectionLinks()).toEqual([
       ['Medidores', '/app/medidores'],
@@ -121,10 +117,7 @@ describe('AppHome with a confirmed tenant', () => {
     ]);
     expect(accountLinks()).toEqual([['Mi perfil', '/app/perfil']]);
     expect(historyHeadings()).toEqual(['Mis mediciones', 'Mis vouchers']);
-    expect(historyRows('Mis mediciones')).toEqual([
-      '20/12/2026 · 100 → 150 · 50 kWh · $ 12.500',
-      '05/12/2026 · 50 → 100 · 50 kWh · $ 1.234,50',
-    ]);
+    expect(historyRows('Mis mediciones')).toEqual(['20/12/2026', '05/12/2026']);
     expect(historyRows('Mis vouchers')).toEqual([
       '21/12/2026 · $ 15.000,50 · •••• 1234 · Pendiente',
       '03/12/2026 · $ 20.000 · •••• 0042 · Aprobado',
@@ -147,12 +140,12 @@ describe('AppHome with a confirmed tenant', () => {
     });
     renderPage();
 
-    await screen.findByText('28/12/2026 · 100 → 150 · 50 kWh · $ 12.500');
+    await screen.findByText('28/12/2026');
     const mediciones = historyRows('Mis mediciones');
     const vouchers = historyRows('Mis vouchers');
     expect(mediciones).toHaveLength(10);
     expect(vouchers).toHaveLength(10);
-    expect(mediciones.map((row) => row.slice(0, 10))).toEqual(days.slice(0, 10).map((day) => `${day}/12/2026`));
+    expect(mediciones).toEqual(days.slice(0, 10).map((day) => `${day}/12/2026`));
     expect(vouchers.map((row) => row.slice(0, 10))).toEqual(days.slice(0, 10).map((day) => `${day}/12/2026`));
   });
 

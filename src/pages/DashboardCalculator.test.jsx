@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AuthProvider } from '../auth/AuthContext';
 import DashboardCalculator from './DashboardCalculator';
+import { formatFecha } from '../lib/inquilinoCargas';
 
 // The bell polls the same endpoints these tests mock; it has its own tests (NotificationBell.test.jsx).
 vi.mock('../components/NotificationBell', () => ({ default: () => null }));
@@ -37,10 +38,14 @@ const renderPage = () =>
     </AuthProvider>,
   );
 
-/** Routes fetch: the list, then each photo (`photos[path]` is a status; 200 by default). */
-const mockCalculos = (data, photos = {}) => {
-  const fetchMock = vi.fn((url) => {
+/**
+ * Routes fetch: the list, each photo (`photos[path]` is a status; 200 by default) and DELETE of a reading
+ * (`deleteResponse` builds its answer; 200 `Medición borrada` by default).
+ */
+const mockCalculos = (data, photos = {}, deleteResponse = () => json({ success: true, message: 'Medición borrada' })) => {
+  const fetchMock = vi.fn((url, init = {}) => {
     const { pathname } = new URL(url);
+    if (init.method === 'DELETE') return Promise.resolve(deleteResponse(pathname));
     if (pathname === '/api/calculos-medidor') return Promise.resolve(json({ success: true, data }));
     const status = photos[pathname] ?? 200;
     return Promise.resolve(status === 200 ? new Response(new Blob(['png'], { type: 'image/png' })) : json({}, status));
@@ -58,6 +63,15 @@ const metrics = (container) => [...container.querySelectorAll('#metricsCalculato
   card.querySelector('.metric-title').textContent,
   card.querySelector('.metric-value').textContent,
 ]);
+const listCalls = (fetchMock) =>
+  fetchMock.mock.calls.filter(([url, init = {}]) => new URL(url).pathname === '/api/calculos-medidor' && init.method !== 'DELETE');
+const deleteCalls = (fetchMock) =>
+  fetchMock.mock.calls
+    .filter(([, init = {}]) => init.method === 'DELETE')
+    .map(([url, init]) => [new URL(url).pathname, init.headers.Authorization]);
+const deleteDialog = (container) => container.querySelector('#borrarMedicionModal');
+const deleteButton = (row) => row.querySelector('td:last-child button');
+const confirmDelete = (container) => [...deleteDialog(container).querySelectorAll('button')].at(-1);
 const loaded = (container) => waitFor(() => expect(overlay(container).style.display).toBe('none'));
 
 beforeEach(() => {
@@ -97,6 +111,7 @@ describe('DashboardCalculator', () => {
       'Consumo (kWh)',
       'Fecha',
       'Fotos',
+      'Acciones',
     ]);
     expect(container.querySelector('#imageModal').classList.contains('show')).toBe(false);
     await loaded(container);
@@ -136,9 +151,26 @@ describe('DashboardCalculator', () => {
       '100.0',
       '110.5',
       '10.5',
-      now.toLocaleDateString('es-AR'),
+      // dd/mm/aaaa on the Córdoba day, like the rest of the app.
+      new Intl.DateTimeFormat('es-AR', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        timeZone: 'America/Argentina/Cordoba',
+      }).format(now),
     ]);
     expect(rows(container)[0].querySelectorAll('td')[6].classList.contains('consumo-cell')).toBe(true);
+  });
+
+  it('shows the date as dd/mm/aaaa, with leading zeros (SPEC 18)', async () => {
+    // Day 5 at noon in Córdoba (15:00 UTC): a one-digit day and, before December, a one-digit month.
+    const dia5 = new Date(Date.UTC(now.getFullYear(), now.getMonth(), 5, 15));
+    mockCalculos([calculo({ fechaRegistro: dia5.toISOString() })]);
+    const { container } = renderPage();
+    await loaded(container);
+
+    const mes = String(now.getMonth() + 1).padStart(2, '0');
+    expect(cells(rows(container)[0])[7]).toBe(`05/${mes}/${now.getFullYear()}`);
   });
 
   it('shows the empty state instead of the table when the month has no records', async () => {
@@ -291,5 +323,118 @@ describe('DashboardCalculator', () => {
     await loaded(container);
     expect(window.alert).toHaveBeenCalledWith('Error al cargar los datos. Por favor, intente nuevamente.');
     expect(rows(container)).toHaveLength(0);
+  });
+
+  describe('«Borrar» (SPEC 18)', () => {
+    const twoReadings = () => [calculo(), calculo({ _id: 'id2', nombre: 'Luis', apellido: 'Gómez', habitacion: '102', consumoCalculado: 20 })];
+
+    it('every row ends with a «Borrar» button labelled with the tenant name', async () => {
+      mockCalculos(twoReadings());
+      const { container } = renderPage();
+      await loaded(container);
+
+      expect(rows(container).map((row) => cells(row).at(-1))).toEqual(['Borrar', 'Borrar']);
+      expect(rows(container).map((row) => deleteButton(row).getAttribute('aria-label'))).toEqual([
+        'Borrar la medición de Ana Pérez',
+        'Borrar la medición de Luis Gómez',
+      ]);
+      expect(deleteDialog(container).classList.contains('show')).toBe(false);
+    });
+
+    it('opens the confirmation with the name and date of that reading', async () => {
+      const fetchMock = mockCalculos([calculo()]);
+      const { container, getByRole } = renderPage();
+      await loaded(container);
+
+      fireEvent.click(getByRole('button', { name: 'Borrar la medición de Ana Pérez' }));
+
+      expect(deleteDialog(container).classList.contains('show')).toBe(true);
+      expect(container.querySelector('#borrarMedicionModalTitle').textContent).toBe('Borrar medición');
+      expect(deleteDialog(container).querySelector('p').textContent).toBe(
+        `¿Borrar la medición de Ana Pérez del ${formatFecha(thisMonth)}? Se borran también sus fotos. No se puede deshacer.`,
+      );
+      expect(deleteCalls(fetchMock)).toEqual([]);
+    });
+
+    it('confirming deletes the reading, drops its row and recomputes the metrics without reloading', async () => {
+      const fetchMock = mockCalculos(twoReadings());
+      const { container } = renderPage();
+      await loaded(container);
+
+      fireEvent.click(deleteButton(rows(container)[0]));
+      fireEvent.click(confirmDelete(container));
+
+      await waitFor(() => expect(rows(container)).toHaveLength(1));
+      expect(cells(rows(container)[0])[0]).toBe('Luis');
+      expect(metrics(container)).toEqual([
+        ['Total Registros', '1'],
+        ['Consumo Total', '20.0 kWh'],
+        ['Promedio Consumo', '20.0 kWh'],
+      ]);
+      expect(deleteDialog(container).classList.contains('show')).toBe(false);
+      expect(deleteCalls(fetchMock)).toEqual([['/api/calculos-medidor/id1', 'Bearer abc']]);
+      expect(listCalls(fetchMock)).toHaveLength(1);
+    });
+
+    it('deleting the last reading of the month shows the empty state', async () => {
+      mockCalculos([calculo()]);
+      const { container, getByText } = renderPage();
+      await loaded(container);
+
+      fireEvent.click(deleteButton(rows(container)[0]));
+      fireEvent.click(confirmDelete(container));
+
+      await waitFor(() => expect(getByText('No hay registros de cálculos disponibles')).toBeTruthy());
+      expect(metrics(container)[0]).toEqual(['Total Registros', '0']);
+    });
+
+    it('«Cancelar» closes the confirmation and keeps the row', async () => {
+      const fetchMock = mockCalculos(twoReadings());
+      const { container } = renderPage();
+      await loaded(container);
+
+      fireEvent.click(deleteButton(rows(container)[1]));
+      fireEvent.click([...deleteDialog(container).querySelectorAll('button')].find((b) => b.textContent === 'Cancelar'));
+
+      expect(deleteDialog(container).classList.contains('show')).toBe(false);
+      expect(rows(container)).toHaveLength(2);
+      expect(metrics(container)[0]).toEqual(['Total Registros', '2']);
+      expect(deleteCalls(fetchMock)).toEqual([]);
+    });
+
+    it('a backend error stays inside the open confirmation and the row is kept', async () => {
+      mockCalculos(twoReadings(), {}, () => json({ success: false, message: 'Medición no encontrada' }, 404));
+      const { container } = renderPage();
+      await loaded(container);
+
+      fireEvent.click(deleteButton(rows(container)[0]));
+      fireEvent.click(confirmDelete(container));
+
+      await waitFor(() => expect(deleteDialog(container).querySelector('[role="alert"]')?.textContent).toBe('Medición no encontrada'));
+      expect(deleteDialog(container).classList.contains('show')).toBe(true);
+      expect(rows(container)).toHaveLength(2);
+      expect(metrics(container)[0]).toEqual(['Total Registros', '2']);
+    });
+
+    it('keeps the photos of the other rows and the month pager working after a deletion', async () => {
+      const fetchMock = mockCalculos([...twoReadings(), calculo({ _id: 'old', habitacion: '999', fechaRegistro: previousMonth })]);
+      const { container } = renderPage();
+      await loaded(container);
+
+      fireEvent.click(deleteButton(rows(container)[0]));
+      fireEvent.click(confirmDelete(container));
+      await waitFor(() => expect(rows(container)).toHaveLength(1));
+
+      await waitFor(() => expect(rows(container)[0].querySelectorAll('img.foto-medidor-preview')).toHaveLength(2));
+      expect(photoCalls(fetchMock).filter(([url]) => url.includes('/id2/'))).toEqual([
+        ['http://localhost:3000/api/calculos-medidor/id2/foto-anterior', 'Bearer abc'],
+        ['http://localhost:3000/api/calculos-medidor/id2/foto-actual', 'Bearer abc'],
+      ]);
+
+      fireEvent.click(container.querySelector('#prevMonth'));
+      expect(cells(rows(container)[0])[3]).toBe('999');
+      fireEvent.click(container.querySelector('#nextMonth'));
+      expect(cells(rows(container)[0])[3]).toBe('102');
+    });
   });
 });

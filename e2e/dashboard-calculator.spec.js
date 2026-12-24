@@ -74,15 +74,16 @@ test.describe('admin dashboard (meter calculations)', () => {
       'Consumo (kWh)',
       'Fecha',
       'Fotos',
+      'Acciones',
     ]);
     await expect(rows(page)).toHaveCount(2);
     await expect(rows(page).first().locator('td').nth(0)).toHaveText('[TEST] Ana');
     await expect(rows(page).first().locator('td')).toHaveText(
-      ['[TEST] Ana', 'Prueba', '10000001', 'Hab 4', '1000.0', '1060.5', '60.5', '10/3/2026', ''],
+      ['[TEST] Ana', 'Prueba', '10000001', 'Hab 4', '1000.0', '1060.5', '60.5', '10/03/2026', '', 'Borrar'],
       { useInnerText: true },
     );
     await expect(rows(page).last().locator('td')).toHaveText(
-      ['[TEST] Beto', 'Ejemplo', '10000002', 'Apto 2', '3565.9', '3572.1', '6.2', '12/3/2026', 'Sin foto ant.'],
+      ['[TEST] Beto', 'Ejemplo', '10000002', 'Apto 2', '3565.9', '3572.1', '6.2', '12/03/2026', 'Sin foto ant.', 'Borrar'],
       { useInnerText: true },
     );
 
@@ -217,5 +218,55 @@ test.describe('admin dashboard (meter calculations)', () => {
     await expect(page.locator('#loadingOverlay')).toBeVisible();
     await expect(page.locator('#loadingOverlay')).toBeHidden();
     await expect(rows(page)).toHaveCount(2);
+  });
+
+  test.describe('«Borrar» (SPEC 18)', () => {
+    const borrar = (page) => page.locator('#borrarMedicionModal');
+    const BODY = '¿Borrar la medición de [TEST] Ana Prueba del 10/03/2026? Se borran también sus fotos. No se puede deshacer.';
+
+    test('the admin deletes a reading: its row leaves and the month metrics are recomputed', async ({ page, mock }) => {
+      await openPage(page, mock);
+
+      await page.getByRole('button', { name: 'Borrar la medición de [TEST] Ana Prueba' }).click();
+      await expect(borrar(page).locator('#borrarMedicionModalTitle')).toHaveText('Borrar medición');
+      await expect(borrar(page)).toContainText(BODY);
+      await borrar(page).getByRole('button', { name: 'Borrar', exact: true }).click();
+
+      await expect(borrar(page)).toBeHidden();
+      await expect(rows(page)).toHaveCount(1);
+      await expect(rows(page).first().locator('td').nth(0)).toHaveText('[TEST] Beto');
+      await expect(metricValues(page)).toHaveText(['1', '6.2 kWh', '6.2 kWh']);
+
+      const deletes = mock.calls('DELETE', '/api/calculos-medidor/:id');
+      expect(deletes.map((r) => [r.origin, r.path, r.headers.authorization])).toEqual([
+        [API, '/api/calculos-medidor/c1', `Bearer ${FAKE_TOKEN}`],
+      ]);
+    });
+
+    test('«Cancelar» deletes nothing', async ({ page, mock }) => {
+      await openPage(page, mock);
+
+      await page.getByRole('button', { name: 'Borrar la medición de [TEST] Ana Prueba' }).click();
+      await expect(borrar(page)).toContainText(BODY);
+      await borrar(page).getByRole('button', { name: 'Cancelar' }).click();
+
+      await expect(borrar(page)).toBeHidden();
+      await expect(rows(page)).toHaveCount(2);
+      await expect(metricValues(page)).toHaveText(['2', '66.7 kWh', `${((60.5 + 6.2) / 2).toFixed(1)} kWh`]);
+      expect(mock.calls('DELETE', '/api/calculos-medidor/:id')).toHaveLength(0);
+    });
+
+    test('a backend error is shown in the modal and the row is kept', async ({ page, mock }) => {
+      mock.on('DELETE', '/api/calculos-medidor/:id', { status: 404, json: { success: false, message: 'Medición no encontrada' } });
+      await openPage(page, mock);
+
+      await page.getByRole('button', { name: 'Borrar la medición de [TEST] Ana Prueba' }).click();
+      await borrar(page).getByRole('button', { name: 'Borrar', exact: true }).click();
+
+      await expect(borrar(page).getByRole('alert')).toHaveText('Medición no encontrada');
+      await expect(borrar(page)).toBeVisible();
+      await expect(rows(page)).toHaveCount(2);
+      await expect(metricValues(page).first()).toHaveText('2');
+    });
   });
 });

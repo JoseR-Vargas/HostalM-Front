@@ -68,6 +68,8 @@ function defaultHandlers() {
     // SPEC 17: the stay has no readings yet, and the backend answers the reading it saved.
     ['GET', '/api/calculos-medidor/anterior', { json: { success: true, data: ANTERIOR_INICIAL } }],
     ['POST', '/api/calculos-medidor', (request) => ({ status: 201, json: { success: true, data: savedReading(request) } })],
+    // SPEC 18: the admin deletes a reading.
+    ['DELETE', '/api/calculos-medidor/:id', { json: { success: true, message: 'Medición borrada' } }],
     [
       'PATCH',
       '/api/inquilinos/:id/lectura-anterior',
