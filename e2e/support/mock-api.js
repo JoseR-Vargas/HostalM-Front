@@ -108,7 +108,8 @@ export class MockApi {
   /**
    * Overrides the response of `METHOD path` (`:param` segments allowed).
    * `response` is `{ status, json, body, contentType, headers, delayMs }` or a function
-   * `(request) => response`. The latest registration wins.
+   * `(request) => response` (it may return a promise, e.g. to hold a response until the test
+   * releases it). The latest registration wins.
    */
   on(method, path, response) {
     this.handlers.unshift({ method: method.toUpperCase(), path, response });
@@ -196,7 +197,7 @@ export class MockApi {
       });
     }
 
-    const response = typeof handler.response === 'function' ? handler.response(recorded) : handler.response;
+    const response = typeof handler.response === 'function' ? await handler.response(recorded) : handler.response;
     if (response.delayMs) await new Promise((resolve) => setTimeout(resolve, response.delayMs));
     if (response.abort) return route.abort(response.abort);
 
