@@ -7,6 +7,16 @@ const CONFIRMADO = { ...PERFIL, estado: 'confirmado', unidad: { _id: 'u1', tipo:
 const PENDING_NOTICE =
   'Tu registro está pendiente de confirmación por el hostal. Vas a poder cargar cuando te asignen una unidad.';
 
+const INICIAL = { inicial: true, medicionAnterior: null, origen: 'inicial', fecha: null, yaCargoEsteMes: false };
+const PREVIA = { inicial: false, medicionAnterior: 2.45, origen: 'previa', fecha: '2026-12-20T14:03:00.000Z', yaCargoEsteMes: false };
+
+/** Body of each API call: the profile, the chain state (SPEC 17) and `post` for the load. */
+const answer = (url, post = { success: true, data: { consumoCalculado: 10.5 } }, anterior = INICIAL) => {
+  if (url.endsWith('/me')) return { success: true, data: CONFIRMADO };
+  if (url.includes('/anterior')) return { success: true, data: anterior };
+  return post;
+};
+
 const renderPage = () => renderAt('/app/medidores', <CalculatorMedidor />);
 const png = (name) => new File(['x'], name, { type: 'image/png' });
 
@@ -53,7 +63,7 @@ describe('CalculatorMedidor', () => {
 
     it('a confirmed tenant gets the form with its identity fixed', async () => {
       localStorage.setItem(TOKEN_KEY, 'tok');
-      const requests = mockApi({ 'GET /api/auth/inquilinos/me': ok(CONFIRMADO) });
+      const requests = mockApi({ 'GET /api/auth/inquilinos/me': ok(CONFIRMADO), 'GET /api/calculos-medidor/anterior': ok(INICIAL) });
       const { container } = renderPage();
       const identity = await screen.findByTestId('carga-identity');
       expect([...identity.querySelectorAll('dd')].map((dd) => dd.textContent)).toEqual([
@@ -64,7 +74,39 @@ describe('CalculatorMedidor', () => {
         '4',
       ]);
       expect(container.querySelector('#nombre')).toBeNull();
-      expect(requests).toEqual([{ method: 'GET', path: '/api/auth/inquilinos/me', body: undefined, auth: 'Bearer tok' }]);
+      expect(requests).toEqual([
+        { method: 'GET', path: '/api/auth/inquilinos/me', body: undefined, auth: 'Bearer tok' },
+        { method: 'GET', path: '/api/calculos-medidor/anterior', body: undefined, auth: 'Bearer tok' },
+      ]);
+      expect(screen.getByLabelText('Medición inicial *')).toBeTruthy();
+    });
+
+    it('a tenant with previous loads sees the previous reading fixed (SPEC 17)', async () => {
+      localStorage.setItem(TOKEN_KEY, 'tok');
+      mockApi({ 'GET /api/auth/inquilinos/me': ok(CONFIRMADO), 'GET /api/calculos-medidor/anterior': ok(PREVIA) });
+      const { container } = renderPage();
+      expect((await screen.findByTestId('medicion-anterior')).textContent).toBe('Medición anterior: 2.45 (del 20/12/2026)');
+      expect(container.querySelector('#medicionAnterior')).toBeNull();
+    });
+
+    it('a tenant that already loaded this month sees «Ya cargaste la medición de este mes.» (SPEC 17)', async () => {
+      localStorage.setItem(TOKEN_KEY, 'tok');
+      mockApi({
+        'GET /api/auth/inquilinos/me': ok(CONFIRMADO),
+        'GET /api/calculos-medidor/anterior': ok({ ...PREVIA, yaCargoEsteMes: true }),
+      });
+      const { container } = renderPage();
+      expect((await screen.findByTestId('medicion-notice')).textContent).toBe('Ya cargaste la medición de este mes.');
+      expect(container.querySelector('#calculatorForm')).toBeNull();
+    });
+
+    it('an expired session while reading the previous reading closes it and opens the login (SPEC 17)', async () => {
+      localStorage.setItem(TOKEN_KEY, 'tok');
+      mockApi({ 'GET /api/auth/inquilinos/me': ok(CONFIRMADO), 'GET /api/calculos-medidor/anterior': fail('Unauthorized', 401) });
+      renderPage();
+      await waitFor(() => expect(currentPath()).toBe('/app/login'));
+      expect(currentSearch()).toBe('?volver=%2Fapp%2Fmedidores');
+      expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
     });
 
     it('a pending tenant sees the notice instead of the form', async () => {
@@ -105,8 +147,7 @@ describe('CalculatorMedidor', () => {
       const requests = [];
       vi.spyOn(globalThis, 'fetch').mockImplementation((url, init) => {
         requests.push([new URL(url).pathname, init]);
-        const data = url.endsWith('/me') ? { success: true, data: CONFIRMADO } : { success: true };
-        return Promise.resolve(new Response(JSON.stringify(data)));
+        return Promise.resolve(new Response(JSON.stringify(answer(url))));
       });
       const { container } = renderPage();
       await screen.findByTestId('carga-identity');
@@ -128,9 +169,9 @@ describe('CalculatorMedidor', () => {
       localStorage.setItem(TOKEN_KEY, 'tok');
       vi.spyOn(globalThis, 'fetch').mockImplementation((url) =>
         Promise.resolve(
-          url.endsWith('/me')
-            ? new Response(JSON.stringify({ success: true, data: CONFIRMADO }))
-            : new Response(JSON.stringify({ message: 'Unauthorized' }), { status: 401 }),
+          url.endsWith('/api/calculos-medidor')
+            ? new Response(JSON.stringify({ message: 'Unauthorized' }), { status: 401 })
+            : new Response(JSON.stringify(answer(url))),
         ),
       );
       const { container } = renderPage();

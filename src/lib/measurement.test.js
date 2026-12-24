@@ -3,7 +3,7 @@ import {
   calculateConsumo,
   calculateMontoTotal,
   formatKwh,
-  isCurrentGreaterThanPrevious,
+  isCurrentBelowPrevious,
   isValidDni,
   isValidMeasurementFormat,
   normalizeMeasurement,
@@ -65,19 +65,25 @@ describe('parseMeasurement', () => {
   });
 });
 
-describe('isCurrentGreaterThanPrevious', () => {
-  it('fails only when both are positive and actual <= anterior', () => {
-    expect(isCurrentGreaterThanPrevious('3500,1', '3565,9')).toBe(true);
-    expect(isCurrentGreaterThanPrevious('3565.9', '3565.9')).toBe(false);
-    expect(isCurrentGreaterThanPrevious('3565.9', '3500.1')).toBe(false);
-    expect(isCurrentGreaterThanPrevious('', '3500.1')).toBe(true);
-    expect(isCurrentGreaterThanPrevious('3500.1', '')).toBe(true);
+describe('isCurrentBelowPrevious (SPEC 17)', () => {
+  it('is true only when both readings are present and actual < anterior; equal is allowed', () => {
+    expect(isCurrentBelowPrevious('3500,1', '3565,9')).toBe(false);
+    expect(isCurrentBelowPrevious('3565.9', '3565.9')).toBe(false);
+    expect(isCurrentBelowPrevious('3565.9', '3500.1')).toBe(true);
+    expect(isCurrentBelowPrevious('', '3500.1')).toBe(false);
+    expect(isCurrentBelowPrevious('3500.1', '')).toBe(false);
+  });
+
+  it('takes the stored anterior as a number, including 0', () => {
+    expect(isCurrentBelowPrevious(2.45, '2.44')).toBe(true);
+    expect(isCurrentBelowPrevious(2.45, '2.45')).toBe(false);
+    expect(isCurrentBelowPrevious(0, '0.0')).toBe(false);
   });
 
   it('applies integer normalization before comparing', () => {
     // 35000 -> 3500.0 and 35659 -> 3565.9
-    expect(isCurrentGreaterThanPrevious('35000', '35659')).toBe(true);
-    expect(isCurrentGreaterThanPrevious('35659', '35000')).toBe(false);
+    expect(isCurrentBelowPrevious('35000', '35659')).toBe(false);
+    expect(isCurrentBelowPrevious('35659', '35000')).toBe(true);
   });
 });
 

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildMeterCalculation,
+  fetchAnterior,
   getConsumptionPreview,
   loadSavedPersonalData,
   saveCalculationHistory,
@@ -39,7 +40,7 @@ describe('validateMeterForm', () => {
       habitacion: 'Este campo es requerido',
       medicionAnterior: 'Este campo es requerido',
       medicionActual: 'Este campo es requerido',
-      fotoAnterior: 'Debe cargar la foto del medidor del mes anterior',
+      fotoAnterior: 'Subí la foto de la medición inicial',
       fotoActual: 'Debe cargar la foto del medidor del mes actual',
     });
   });
@@ -61,9 +62,33 @@ describe('validateMeterForm', () => {
     expect(validateMeterForm({ ...values, dni: '1234567' }, photos).dni).toBeUndefined();
   });
 
-  it('requires the current reading to be greater than the previous one', () => {
-    const errors = validateMeterForm({ ...values, medicionActual: '3565,3' }, photos);
-    expect(errors.medicionActual).toBe('La medición actual debe ser mayor a la anterior');
+  it('accepts a current reading equal to the previous one (consumption 0, SPEC 17)', () => {
+    expect(validateMeterForm({ ...values, medicionActual: '3565,3' }, photos)).toEqual({});
+  });
+
+  it('rejects a current reading lower than the previous one, naming the previous one', () => {
+    const errors = validateMeterForm({ ...values, medicionActual: '3565,2' }, photos);
+    expect(errors.medicionActual).toBe('La medición actual no puede ser menor que la anterior (3565.3)');
+  });
+
+  describe('chained reading (SPEC 17): the anterior is the stored one', () => {
+    const chained = { ...values, medicionAnterior: '' };
+
+    it('needs neither the anterior field nor its photo', () => {
+      expect(validateMeterForm(chained, { hasActual: true, anterior: 2.45 })).toEqual({});
+      expect(validateMeterForm({ ...chained, medicionActual: '' }, { hasActual: false, anterior: 2.45 })).toEqual({
+        medicionActual: 'Este campo es requerido',
+        fotoActual: 'Debe cargar la foto del medidor del mes actual',
+      });
+    });
+
+    it('compares against the stored anterior, shown as stored; equal is allowed', () => {
+      expect(validateMeterForm({ ...chained, medicionActual: '2,44' }, { hasActual: true, anterior: 2.45 })).toEqual({
+        medicionActual: 'La medición actual no puede ser menor que la anterior (2.45)',
+      });
+      expect(validateMeterForm({ ...chained, medicionActual: '2.45' }, { hasActual: true, anterior: 2.45 })).toEqual({});
+      expect(validateMeterForm({ ...chained, medicionActual: '0.0' }, { hasActual: true, anterior: 0 })).toEqual({});
+    });
   });
 });
 
@@ -75,31 +100,39 @@ describe('getConsumptionPreview', () => {
 
   it('returns null when the readings do not allow a calculation', () => {
     expect(getConsumptionPreview('', '10.5')).toBeNull();
-    expect(getConsumptionPreview('10.5', '10.5')).toBeNull();
     expect(getConsumptionPreview('20.5', '10.5')).toBeNull();
+  });
+
+  it('equal readings give a consumption of 0, also from an initial reading of 0 (SPEC 17)', () => {
+    expect(getConsumptionPreview('10.5', '10.5')).toBe(0);
+    expect(getConsumptionPreview('00.00', '02.45')).toBeCloseTo(2.45, 5);
+  });
+
+  it('takes the stored anterior as a number', () => {
+    expect(getConsumptionPreview(2.45, '4.48')).toBeCloseTo(2.03, 5);
+    expect(getConsumptionPreview(2.45, '')).toBeNull();
   });
 });
 
 describe('buildMeterCalculation', () => {
-  it('parses the normalized readings and prices the consumption', () => {
+  it('initial reading: parses both readings and keeps both photos; consumption and amount are left to the backend', () => {
     const calc = buildMeterCalculation(
       { ...values, nombre: ' Ana ', habitacion: ' Hab 5 ', medicionAnterior: '100.0', medicionActual: '110,5' },
       { fotoAnterior: photoFile('a.png'), fotoActual: photoFile('b.png') },
-      new Date('2026-10-19T10:00:00.000Z'),
     );
-    expect(calc).toMatchObject({
-      nombre: 'Ana',
-      habitacion: 'Hab 5',
-      dni: '30111222',
-      medicionAnterior: 100,
-      medicionActual: 110.5,
-      consumoCalculado: 10.5,
-      montoTotal: 10.5 * 439.26,
-      precioKWH: 439.26,
-      fechaRegistro: '2026-10-19T10:00:00.000Z',
-      timestamp: new Date('2026-10-19T10:00:00.000Z').getTime(),
-    });
+    expect(Object.keys(calc)).toEqual([
+      'nombre', 'apellido', 'dni', 'habitacion', 'medicionActual', 'fotoActual', 'medicionAnterior', 'fotoAnterior',
+    ]);
+    expect(calc).toMatchObject({ nombre: 'Ana', habitacion: 'Hab 5', dni: '30111222', medicionAnterior: 100, medicionActual: 110.5 });
     expect(calc.fotoAnterior.name).toBe('a.png');
+    expect(calc.fotoActual.name).toBe('b.png');
+  });
+
+  it('chained reading: only the current reading and its photo', () => {
+    const calc = buildMeterCalculation({ ...values, medicionAnterior: '', medicionActual: '4,48' }, { fotoActual: photoFile('b.png') });
+    expect(calc).not.toHaveProperty('medicionAnterior');
+    expect(calc).not.toHaveProperty('fotoAnterior');
+    expect(calc.medicionActual).toBe(4.48);
   });
 });
 
@@ -119,11 +152,27 @@ describe('submitMeterCalculation', () => {
     expect(init.method).toBe('POST');
     expect(init.headers.Authorization).toBeUndefined();
     expect([...init.body.keys()]).toEqual([
-      'nombre', 'apellido', 'dni', 'habitacion', 'medicionAnterior', 'medicionActual',
-      'consumoCalculado', 'montoTotal', 'precioKWH', 'fechaRegistro', 'timestamp',
-      'fotoAnterior', 'fotoActual',
+      'nombre', 'apellido', 'dni', 'habitacion', 'medicionAnterior', 'medicionActual', 'fotoAnterior', 'fotoActual',
     ]);
     expect(init.body.get('medicionActual')).toBe('3625.2');
+  });
+
+  it('a chained reading sends only the current reading and its photo (SPEC 17)', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(json({ success: true }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await submitMeterCalculation(
+      buildMeterCalculation({ ...values, medicionAnterior: '' }, { fotoActual: photoFile('b.png') }),
+      { token: 't' },
+    );
+
+    expect([...fetchMock.mock.calls[0][1].body.keys()]).toEqual(['nombre', 'apellido', 'dni', 'habitacion', 'medicionActual', 'fotoActual']);
+  });
+
+  it('resolves with the saved reading computed by the backend', async () => {
+    const data = { medicionAnterior: 3565.3, medicionActual: 3625.2, consumoCalculado: 59.9, montoTotal: 26311.67 };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ success: true, data })));
+    await expect(submitMeterCalculation(calc(), { token: 't' })).resolves.toMatchObject({ data });
   });
 
   it('sends the token it is given (SPEC 08), not the stored admin session', async () => {
@@ -172,6 +221,39 @@ describe('submitMeterCalculation', () => {
     await expect(submitMeterCalculation(calc())).rejects.toThrow('Nope');
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ success: false })));
     await expect(submitMeterCalculation(calc())).rejects.toThrow('Error al procesar los datos');
+  });
+});
+
+describe('fetchAnterior (SPEC 17)', () => {
+  const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
+  const DATA = { inicial: false, medicionAnterior: 2.45, origen: 'previa', fecha: '2026-12-20T14:03:00.000Z', yaCargoEsteMes: false };
+
+  it('the tenant asks with its token and gets the state of its stay', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(json({ success: true, data: DATA }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(fetchAnterior('tenant-tok')).resolves.toEqual(DATA);
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('http://localhost:3000/api/calculos-medidor/anterior');
+    expect(init.method).toBe('GET');
+    expect(init.headers.Authorization).toBe('Bearer tenant-tok');
+  });
+
+  it('the admin adds the `inquilinoId` of the stay', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(json({ success: true, data: DATA }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await fetchAnterior('admin-tok', 'i1');
+
+    expect(fetchMock.mock.calls[0][0]).toBe('http://localhost:3000/api/calculos-medidor/anterior?inquilinoId=i1');
+  });
+
+  it('rejects with the backend message and status', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ message: 'La estadía ya terminó' }, 409)));
+    await expect(fetchAnterior('t')).rejects.toMatchObject({ message: 'La estadía ya terminó', status: 409 });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ message: 'Unauthorized' }, 401)));
+    await expect(fetchAnterior('t')).rejects.toMatchObject({ status: 401 });
   });
 });
 
