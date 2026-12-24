@@ -77,7 +77,15 @@ test.describe('/admin/inquilinos (SPEC 05)', () => {
       [
         'PATCH',
         '/api/inquilinos/i1',
-        { nombre: 'Jennifer', apellido: 'Martínez', dni: '12.345.678', email: 'jen@example.com', email2: '', fechaEntrada: '2025-02-20' },
+        {
+          nombre: 'Jennifer',
+          apellido: 'Martínez',
+          dni: '12.345.678',
+          email: 'jen@example.com',
+          email2: '',
+          fechaEntrada: '2025-02-20',
+          fechaVencimientoContrato: null,
+        },
       ],
       ['PATCH', '/api/inquilinos/i2', { unidadId: 'u2' }],
       ['POST', '/api/inquilinos/i2/reset-password', undefined],

@@ -63,7 +63,7 @@ Las páginas de inquilinos viven bajo `/app` y las del admin bajo `/admin`, para
 | `/app/registro` | Registro del inquilino: nombre, apellido, DNI, correo, contraseña (8 a 72 caracteres) y sede; botón «Continuar con Google» | Público |
 | `/app/login` | Inicio de sesión del inquilino (correo y contraseña, o Google). Con `?volver=/app/...` vuelve a esa página después del login (ver «Medidores y Vouchers con sesión») | Público |
 | `/app/registro/google` | «Completá tu perfil»: después del primer login con Google pide DNI y sede (nombre y apellido vienen precargados). Sin datos de Google redirige a `/app/registro` | Público |
-| `/app/perfil` | Perfil del inquilino, solo lectura: datos, sede, unidad, fecha de registro y estado. Sin sesión de inquilino redirige a `/app/login` | Inquilino |
+| `/app/perfil` | Perfil del inquilino, solo lectura: datos, sede, unidad, fecha de registro, vencimiento del contrato y estado, y la sección «Contrato» (SPEC 17). Sin sesión de inquilino redirige a `/app/login` | Inquilino |
 | `/app/vouchers` | Envío de vouchers de pago de un inquilino confirmado. Sin sesión redirige a `/app/login?volver=/app/vouchers` | Inquilino |
 | `/app/medidores` | Calculadora de medidor de luz de un inquilino confirmado. Sin sesión redirige a `/app/login?volver=/app/medidores` | Inquilino |
 | `/admin/login` | Acceso administrador | Público |
@@ -73,7 +73,7 @@ Las páginas de inquilinos viven bajo `/app` y las del admin bajo `/admin`, para
 | `/admin/comprobante-pago` | Comprobante de alquiler (PDF, opcionalmente enviado por email) | Admin |
 | `/admin/comprobante-servicios` | Comprobante de servicios (PDF, opcionalmente enviado por email) | Admin |
 | `/admin/sedes` | Sedes, unidades e inquilinos: «Cargar inquilino» en las unidades libres; «Editar inquilino», «Liberar» y «Borrar» en las ocupadas | Admin |
-| `/admin/inquilinos` | Inquilinos vigentes con filtro «Todos» / «Pendientes» / «Confirmados»: «Agregar inquilino», «Editar» (incluida la fecha de registro), «Asignar unidad» y «Descartar» a los pendientes, «Cargar medición» y «Cargar voucher» a los confirmados, «Resetear contraseña» a los que tienen cuenta, y «Borrar» en cada fila | Admin |
+| `/admin/inquilinos` | Inquilinos vigentes con filtro «Todos» / «Pendientes» / «Confirmados»: «Agregar inquilino», «Editar» (incluidas la fecha de registro y el vencimiento del contrato), «Contrato» en cada fila (SPEC 17), «Asignar unidad» y «Descartar» a los pendientes, «Cargar medición» y «Cargar voucher» a los confirmados, «Resetear contraseña» a los que tienen cuenta, y «Borrar» en cada fila | Admin |
 
 - **URLs antiguas:** las rutas anteriores a la SPEC 04 (`/vouchers`, `/calculator-medidor`, `/login`, `/dashboard`, `/sedes`...), sus variantes `.html` y `/index.html` redirigen a la ruta nueva conservando `?query` y `#hash`. Los links que ya se mandaron a los inquilinos siguen funcionando: sin sesión pasan por `/app/login` y vuelven al formulario.
 - **Páginas eliminadas:** `/contadores-luz` y `/dashboard-luz` (con o sin `.html`) eran páginas huérfanas; redirigen a `/`.
@@ -129,6 +129,15 @@ Orden de prioridad (de mayor a menor):
 - **Vacío y error:** «Todavía no cargaste mediciones.» / «Todavía no cargaste vouchers.»; si falla la lectura, «No se pudo cargar tu historial.». Solo aparecen las cargas de la estadía vigente; las viejas sin `inquilino` se suman cuando se vinculen (SPEC 09).
 - **Sesión vencida:** un `401` del perfil o del historial borra el token y `/app` vuelve a la vista sin sesión.
 
+### Contrato digital del inquilino (SPEC 17)
+
+- **Vencimiento:** «Editar inquilino» en `/admin/inquilinos` tiene «Vencimiento del contrato (opcional)» debajo de «Fecha de registro» (que no cambia de nombre). Vacío manda `fechaVencimientoContrato: null` y lo borra. Si el backend responde `El vencimiento del contrato debe ser posterior a la fecha de registro`, el mensaje aparece debajo del campo y el modal queda abierto. «Agregar inquilino» no tiene el campo.
+- **Columna «Vencimiento del contrato»:** `dd/mm/aaaa` y la etiqueta, o «—» sin fecha. Las etiquetas salen de `vencimientoLabel(fecha, hoy)` (`src/lib/inquilinos.js`): «Vencido» si la fecha ya pasó, «Vence hoy», «Vence en 1 día» o «Vence en N días» hasta 30 días, y nada desde los 31. «Hoy» es el día local del navegador.
+- **Modal «Contrato»** (`src/components/ContratoModal.jsx`), desde el botón «Contrato» de cada fila: título «Contrato de <nombre> <apellido>». Sin contrato, «Todavía no cargaste el contrato.» y «Subir PDF». Con contrato, «Subido el dd/mm/aaaa · N,N MB» y «Ver», «Descargar», «Reemplazar» y «Borrar». «Borrar» pide confirmación («¿Borrar el contrato? El inquilino ya no lo va a poder ver.»). El input acepta `application/pdf`; un archivo de más de 10 MB muestra «El contrato no puede superar los 10 MB.» sin enviarse. Los errores del backend (por ejemplo `El contrato debe ser un PDF`) se ven en el modal. Después de subir, reemplazar o borrar se recarga la lista.
+- **API:** `uploadContrato` (`PUT /api/inquilinos/:id/contrato`, campo `contrato` en `multipart/form-data`), `fetchContratoAdmin` (`GET`, devuelve un `Blob`) y `deleteContrato` (`DELETE`) en `src/lib/inquilinos.js`; `fetchMiContrato` (`GET /api/auth/inquilinos/me/contrato`) en `src/lib/inquilinoAuth.js`. El PDF se pide con `fetch` y el token, como las fotos del panel: un link común no manda el header `Authorization`.
+- **«Mi perfil»:** fila «Vencimiento del contrato» (fecha y etiqueta, o «—») y sección «Contrato» con «Ver contrato» y «Descargar», o «El hostal todavía no cargó tu contrato.».
+- **Ver y descargar:** «Ver» / «Ver contrato» abre la pestaña dentro del click (si no, el navegador del celular la bloquea) y le asigna la URL del `Blob` cuando llega (`abrirContrato`). «Descargar» usa un `<a download="contrato-<dniNormalizado>.pdf">` con la URL del `Blob` (`descargarContrato`; el DNI sin espacios, puntos ni guiones, en mayúsculas). Si la pestaña no se pudo abrir o el PDF no llega, se ve «No se pudo abrir el contrato.».
+
 ### Login con Google
 
 - Variable opcional `VITE_GOOGLE_CLIENT_ID` (el mismo OAuth Client ID que `GOOGLE_CLIENT_ID` del backend; ver los pasos para crearlo en el `README.md` del backend). Vite la incrusta en el build, así que hay que definirla en Netlify para producción y en `.env.local` para desarrollo.
@@ -170,6 +179,8 @@ El sitio se instala como dos apps (spec `specs/04-pwa-inquilinos-y-admin.md` del
 - Los backends siempre están **mockeados** (`page.route`, ver `e2e/support/mock-api.js`); los tests nunca llegan a servidores reales ni de producción.
 - `signIn()` simula la sesión del admin y `tenantSignIn(perfil?)` la del inquilino (un confirmado por defecto, `PERFIL_CONFIRMADO` en `e2e/support/fixtures.js`), que necesitan `/app/medidores` y `/app/vouchers`. `GET /api/auth/inquilinos/me/cargas` responde por defecto sin cargas; un test lo cambia con `mock.on`.
 - Cualquier request a un host no mockeado se aborta y hace fallar el test.
+- El contrato (SPEC 17, `e2e/contrato-inquilino.spec.js`) usa `installAdminApi` (`e2e/support/admin-api.js`), que guarda el PDF subido y lo devuelve en `GET .../contrato`. Chromium headless no tiene visor de PDF: la pestaña de «Ver» entrega la URL del `Blob` como descarga, y el test comprueba ese archivo.
+- `playwright.config.js` reutiliza un servidor que ya esté en el puerto 5173 (`reuseExistingServer`). Si hay otro `npm run dev` de otro checkout abierto ahí, los tests corren contra ese código.
 - Los datos de prueba son ficticios (prefijo `[TEST]`).
 - Para depurar: `npx playwright test --ui` o `npx playwright test e2e/login.spec.js`.
 - `accounts.google.com` responde con un script vacío. Vite incrusta `VITE_GOOGLE_CLIENT_ID` en el bundle, y el servidor del puerto 5173 puede ser uno ya abierto con tu `.env`; por eso los tests de Google corren contra dos servidores que Playwright levanta siempre él mismo (`e2e/support/servers.js`, nunca reutilizados): el 5183 con un Client ID falso y el 5184 sin ninguno. Las variables del entorno del proceso le ganan al `.env`, así que el resultado no depende de tu `.env`. Esos dos puertos tienen que estar libres.

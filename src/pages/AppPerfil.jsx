@@ -4,8 +4,8 @@ import { PATHS } from '../app/paths';
 import { clearInquilinoToken, getInquilinoToken } from '../auth/inquilinoSession';
 import { AccountPage, FormError } from '../components/TenantAccount';
 import { Button, Spinner } from '../components/ui';
-import { fetchPerfil } from '../lib/inquilinoAuth';
-import { ESTADO_LABELS, formatFecha } from '../lib/inquilinos';
+import { fetchMiContrato, fetchPerfil } from '../lib/inquilinoAuth';
+import { ESTADO_LABELS, abrirContrato, descargarContrato, formatFecha, vencimientoTexto } from '../lib/inquilinos';
 import { unidadLabel } from '../lib/sedes';
 
 // Notice shown above the data for the states that need one.
@@ -23,8 +23,45 @@ const perfilRows = (perfil) => [
   ['Sede', perfil.sede?.nombre ?? 'Sin sede'],
   ['Unidad', perfil.unidad ? unidadLabel(perfil.unidad) : 'Sin unidad'],
   ['Fecha de registro', formatFecha(perfil.fechaEntrada) || '—'],
+  ['Vencimiento del contrato', vencimientoTexto(perfil.fechaVencimientoContrato)],
   ['Estado', ESTADO_LABELS[perfil.estado] ?? perfil.estado],
 ];
+
+/** «Contrato» (SPEC 17): the PDF of the current stay, opened in a new tab or downloaded. */
+function ContratoSection({ token, perfil }) {
+  const [error, setError] = useState('');
+  const loadBlob = () => fetchMiContrato(token);
+  const fail = (requestError) => setError(requestError.message);
+
+  // `abrirContrato` opens the tab before its first await, so it stays inside the click.
+  const handleVer = () => {
+    setError('');
+    abrirContrato(loadBlob).catch(fail);
+  };
+  const handleDescargar = () => {
+    setError('');
+    descargarContrato(loadBlob, perfil.dni).catch(fail);
+  };
+
+  return (
+    <section data-testid="contrato" className="mb-6">
+      <h3 className="mb-3 text-[1.05rem] font-semibold text-primary">Contrato</h3>
+      <FormError message={error} />
+      {perfil.contrato ? (
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="primary" className="flex-1" onClick={handleVer}>
+            Ver contrato
+          </Button>
+          <Button type="button" variant="secondary" className="flex-1" onClick={handleDescargar}>
+            Descargar
+          </Button>
+        </div>
+      ) : (
+        <p className="text-[0.95rem] text-foreground">El hostal todavía no cargó tu contrato.</p>
+      )}
+    </section>
+  );
+}
 
 function Perfil({ token }) {
   const navigate = useNavigate();
@@ -77,6 +114,7 @@ function Perfil({ token }) {
           ))}
         </dl>
       )}
+      {perfil && <ContratoSection token={token} perfil={perfil} />}
       <Button type="button" variant="secondary" className="w-full" onClick={handleLogout}>
         Cerrar sesión
       </Button>

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   clearRegistroGoogle,
+  fetchMiContrato,
   fetchPerfil,
   fetchSedesOpciones,
   loginConGoogle,
@@ -164,6 +165,21 @@ describe('API calls', () => {
   it('fetchPerfil rejects with status 401 when the session is no longer valid', async () => {
     mockFetch(json({ message: 'Unauthorized', statusCode: 401 }, 401));
     await expect(fetchPerfil('tok')).rejects.toMatchObject({ status: 401 });
+  });
+
+  it('fetchMiContrato GETs the own contract with the tenant token and resolves with a Blob (SPEC 17)', async () => {
+    const spy = mockFetch(new Response('%PDF-1.4', { status: 200, headers: { 'Content-Type': 'application/pdf' } }));
+    const blob = await fetchMiContrato('tok');
+    expect(blob).toBeInstanceOf(Blob);
+    expect(await blob.text()).toBe('%PDF-1.4');
+    expect(lastCall(spy)).toEqual({ url: `${BASE}/api/auth/inquilinos/me/contrato`, method: 'GET', body: undefined, auth: 'Bearer tok' });
+  });
+
+  it('fetchMiContrato rejects with the backend message and status, also for a 401', async () => {
+    const spy = mockFetch(json({ success: false, message: 'Todavía no hay contrato cargado' }, 404));
+    await expect(fetchMiContrato('tok')).rejects.toMatchObject({ message: 'Todavía no hay contrato cargado', status: 404 });
+    spy.mockResolvedValue(json({ message: 'Unauthorized', statusCode: 401 }, 401));
+    await expect(fetchMiContrato('tok')).rejects.toMatchObject({ message: 'Unauthorized', status: 401 });
   });
 });
 

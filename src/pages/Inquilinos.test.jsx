@@ -8,6 +8,15 @@ import Inquilinos from './Inquilinos';
 vi.mock('../components/NotificationBell', () => ({ default: () => null }));
 
 const TODAY = new Date().toLocaleDateString('en-CA');
+/** `YYYY-MM-DD` of the local day `days` from today. */
+const inDays = (days) => {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return date.toLocaleDateString('en-CA');
+};
+const ddmmyyyy = (fecha) => fecha.split('-').reverse().join('/');
+const VENCIMIENTO_ERROR = 'El vencimiento del contrato debe ser posterior a la fecha de registro';
+const JEN_VENCE = inDays(10);
 const RESET_TEXT = 'Contraseña temporal: Ab3dE5gH7j. Copiala ahora; no se vuelve a mostrar.';
 
 /** In-memory stand-in for the admin API of SPEC 05; `requests` records every call. */
@@ -35,6 +44,8 @@ function fakeApi({ failWrites, failList, failDelete, failCarga } = {}) {
         sede: 's1',
         unidad: 'u1',
         fechaEntrada: '2025-03-01T00:00:00.000Z',
+        fechaVencimientoContrato: JEN_VENCE,
+        contrato: { tamano: 1572864, subidoEn: '2026-12-20T15:00:00.000Z' },
         tieneCuenta: false,
       },
       {
@@ -47,6 +58,8 @@ function fakeApi({ failWrites, failList, failDelete, failCarga } = {}) {
         sede: 's1',
         unidad: null,
         fechaEntrada: '2026-03-15T00:00:00.000Z',
+        fechaVencimientoContrato: null,
+        contrato: null,
         tieneCuenta: true,
       },
       {
@@ -58,6 +71,8 @@ function fakeApi({ failWrites, failList, failDelete, failCarga } = {}) {
         sede: null,
         unidad: null,
         fechaEntrada: '2026-03-10T00:00:00.000Z',
+        fechaVencimientoContrato: '2099-01-01',
+        contrato: null,
         tieneCuenta: false,
       },
     ],
@@ -123,6 +138,19 @@ function fakeApi({ failWrites, failList, failDelete, failCarga } = {}) {
       inquilino.fechaSalida = body.fechaSalida;
       return ok(inquilino);
     }
+    match = pathname.match(/^\/api\/inquilinos\/(\w+)\/contrato$/);
+    if (match) {
+      // The contract of the stay (SPEC 17).
+      const inquilino = db.inquilinos.find((i) => i._id === match[1]);
+      if (init.method === 'PUT') {
+        inquilino.contrato = { tamano: body.get('contrato').size, subidoEn: '2026-12-23T15:00:00.000Z' };
+        return ok({ contrato: inquilino.contrato });
+      }
+      if (init.method === 'DELETE') {
+        inquilino.contrato = null;
+        return reply({ success: true });
+      }
+    }
     match = pathname.match(/^\/api\/inquilinos\/(\w+)\/reset-password$/);
     if (init.method === 'POST' && match) return ok({ passwordTemporal: 'Ab3dE5gH7j' });
     match = pathname.match(/^\/api\/inquilinos\/(\w+)$/);
@@ -134,6 +162,10 @@ function fakeApi({ failWrites, failList, failDelete, failCarga } = {}) {
     if (init.method === 'PATCH' && match) {
       const inquilino = db.inquilinos.find((i) => i._id === match[1]);
       const { sedeId, unidadId, ...rest } = body;
+      const entrada = body.fechaEntrada ?? inquilino.fechaEntrada.slice(0, 10);
+      if (body.fechaVencimientoContrato && body.fechaVencimientoContrato <= entrada) {
+        return reply({ success: false, message: VENCIMIENTO_ERROR }, 400);
+      }
       Object.assign(inquilino, rest);
       if (body.fechaEntrada) inquilino.fechaEntrada = `${body.fechaEntrada}T00:00:00.000Z`;
       if (sedeId) inquilino.sede = sedeId;
@@ -192,6 +224,7 @@ describe('Inquilinos', () => {
       'Sede',
       'Unidad',
       'Fecha de registro',
+      'Vencimiento del contrato',
       'Estado',
       'Cuenta',
       'Acciones',
@@ -203,6 +236,7 @@ describe('Inquilinos', () => {
       'Hostal Mayelewoo',
       'Habitación 4',
       '01/03/2025',
+      `${ddmmyyyy(JEN_VENCE)} · Vence en 10 días`,
       'Confirmado',
       'Sin cuenta',
     ]);
@@ -213,10 +247,12 @@ describe('Inquilinos', () => {
       'Hostal Mayelewoo',
       'Sin unidad',
       '15/03/2026',
+      '—',
       'Pendiente',
       'Tiene cuenta',
     ]);
     expect(cells('Luis Sosa').slice(3, 5)).toEqual(['Sin sede', 'Sin unidad']);
+    expect(cells('Luis Sosa')[6]).toBe('01/01/2099');
     expect(requests.find((r) => r.path === '/api/inquilinos')).toMatchObject({ method: 'GET', auth: 'Bearer abc' });
   });
 
@@ -225,9 +261,9 @@ describe('Inquilinos', () => {
     renderPage();
     await loaded();
     const actions = (name) => within(row(name)).getAllByRole('button').map((b) => b.textContent);
-    expect(actions('Jennifer Martínez')).toEqual(['Editar', 'Cargar medición', 'Cargar voucher', 'Borrar']);
-    expect(actions('Ana Paz')).toEqual(['Editar', 'Asignar unidad', 'Descartar', 'Resetear contraseña', 'Borrar']);
-    expect(actions('Luis Sosa')).toEqual(['Editar', 'Asignar unidad', 'Descartar', 'Borrar']);
+    expect(actions('Jennifer Martínez')).toEqual(['Editar', 'Contrato', 'Cargar medición', 'Cargar voucher', 'Borrar']);
+    expect(actions('Ana Paz')).toEqual(['Editar', 'Contrato', 'Asignar unidad', 'Descartar', 'Resetear contraseña', 'Borrar']);
+    expect(actions('Luis Sosa')).toEqual(['Editar', 'Contrato', 'Asignar unidad', 'Descartar', 'Borrar']);
   });
 
   it('filters by «Pendientes», «Confirmados» and «Todos»', async () => {
@@ -291,7 +327,7 @@ describe('Inquilinos', () => {
     save();
 
     await waitFor(() => expect(names()).toContain('Pedro Gómez'));
-    expect(cells('Pedro Gómez').slice(4, 7)).toEqual(['Sin unidad', TODAY.split('-').reverse().join('/'), 'Pendiente']);
+    expect(cells('Pedro Gómez').slice(4, 8)).toEqual(['Sin unidad', TODAY.split('-').reverse().join('/'), '—', 'Pendiente']);
     expect(writes(requests)).toEqual([
       {
         method: 'POST',
@@ -309,6 +345,7 @@ describe('Inquilinos', () => {
       },
     ]);
     expect(dialog().classList.contains('show')).toBe(false);
+    expect(document.querySelector('#inquilinoVencimientoContrato')).toBeNull();
   });
 
   it('«Agregar inquilino» with a unit offers only the free active units of the sede and creates it confirmed', async () => {
@@ -340,7 +377,7 @@ describe('Inquilinos', () => {
     save();
 
     await waitFor(() => expect(names()).toContain('Pedro Gómez'));
-    expect(cells('Pedro Gómez').slice(4, 7)).toEqual(['Apartamento 2A', '01/02/2026', 'Confirmado']);
+    expect(cells('Pedro Gómez').slice(4, 8)).toEqual(['Apartamento 2A', '01/02/2026', '—', 'Confirmado']);
     expect(writes(requests)[0].body).toMatchObject({ sedeId: 's1', unidadId: 'u2', fechaEntrada: '2026-02-01' });
   });
 
@@ -385,10 +422,63 @@ describe('Inquilinos', () => {
           email: 'jen@example.com',
           email2: 'jen2@example.com',
           fechaEntrada: '2025-02-20',
+          fechaVencimientoContrato: JEN_VENCE,
         },
         auth: 'Bearer abc',
       },
     ]);
+  });
+
+  it('«Editar» shows «Vencimiento del contrato» next to «Fecha de registro» and saves a new expiry (SPEC 17)', async () => {
+    const { requests } = fakeApi();
+    renderPage();
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Editar Jennifer Martínez' }));
+
+    const field = screen.getByLabelText('Vencimiento del contrato (opcional)');
+    expect(field).toBe(document.querySelector('#inquilinoVencimientoContrato'));
+    expect(field.type).toBe('date');
+    expect(field.value).toBe(JEN_VENCE);
+    expect(field.closest('.form-group').previousElementSibling.querySelector('label').textContent).toBe('Fecha de registro');
+    type('inquilinoVencimientoContrato', inDays(40));
+    save();
+
+    await waitFor(() => expect(cells('Jennifer Martínez')[6]).toBe(ddmmyyyy(inDays(40))));
+    expect(writes(requests)[0]).toMatchObject({
+      method: 'PATCH',
+      path: '/api/inquilinos/i1',
+      body: { fechaEntrada: '2025-03-01', fechaVencimientoContrato: inDays(40) },
+    });
+    expect(dialog().classList.contains('show')).toBe(false);
+  });
+
+  it('«Editar» with «Vencimiento del contrato» empty sends null and the row shows «—» (SPEC 17)', async () => {
+    const { requests } = fakeApi();
+    renderPage();
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Editar Jennifer Martínez' }));
+    type('inquilinoVencimientoContrato', '');
+    save();
+
+    await waitFor(() => expect(cells('Jennifer Martínez')[6]).toBe('—'));
+    expect(writes(requests)[0].body.fechaVencimientoContrato).toBeNull();
+  });
+
+  it('«Editar» shows the backend expiry error under the field and keeps the modal open (SPEC 17)', async () => {
+    const { db, requests } = fakeApi();
+    renderPage();
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Editar Jennifer Martínez' }));
+    type('inquilinoVencimientoContrato', '2025-03-01');
+    save();
+
+    const message = await within(dialog()).findByText(VENCIMIENTO_ERROR, { selector: '.error-message' });
+    expect(message.closest('.form-group').querySelector('input').id).toBe('inquilinoVencimientoContrato');
+    expect(within(dialog()).queryByRole('alert')).toBeNull();
+    expect(dialog().classList.contains('show')).toBe(true);
+    expect(writes(requests)).toHaveLength(1);
+    expect(db.inquilinos[0].fechaVencimientoContrato).toBe(JEN_VENCE);
+    expect(cells('Jennifer Martínez')[6]).toBe(`${ddmmyyyy(JEN_VENCE)} · Vence en 10 días`);
   });
 
   it('«Editar» a pending tenant can change its sede', async () => {
@@ -404,7 +494,7 @@ describe('Inquilinos', () => {
     expect(writes(requests)[0]).toMatchObject({
       method: 'PATCH',
       path: '/api/inquilinos/i2',
-      body: { nombre: 'Ana', email2: '', fechaEntrada: '2026-03-15', sedeId: 's2' },
+      body: { nombre: 'Ana', email2: '', fechaEntrada: '2026-03-15', fechaVencimientoContrato: null, sedeId: 's2' },
     });
     expect(writes(requests)[0].body).not.toHaveProperty('unidadId');
   });
@@ -437,7 +527,7 @@ describe('Inquilinos', () => {
     type('asignarUnidad', 'u2');
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Asignar' }));
 
-    await waitFor(() => expect(cells('Ana Paz').slice(4, 7)).toEqual(['Apartamento 2A', '15/03/2026', 'Confirmado']));
+    await waitFor(() => expect(cells('Ana Paz').slice(4, 8)).toEqual(['Apartamento 2A', '15/03/2026', '—', 'Confirmado']));
     expect(writes(requests)).toEqual([{ method: 'PATCH', path: '/api/inquilinos/i2', body: { unidadId: 'u2' }, auth: 'Bearer abc' }]);
   });
 
@@ -481,6 +571,36 @@ describe('Inquilinos', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Resetear contraseña de Ana Paz' }));
     expect(screen.queryByText(RESET_TEXT)).toBeNull();
+  });
+
+  describe('«Contrato» (SPEC 17)', () => {
+    const contratoDialog = () => document.querySelector('#contratoModal');
+
+    it('«Contrato» opens the modal of the stay with its current contract', async () => {
+      fakeApi();
+      renderPage();
+      await loaded();
+      fireEvent.click(screen.getByRole('button', { name: 'Contrato de Jennifer Martínez' }));
+
+      expect(contratoDialog().classList.contains('show')).toBe(true);
+      expect(within(contratoDialog()).getByText('Contrato de Jennifer Martínez', { selector: '#contratoModalTitle' })).toBeTruthy();
+      expect(within(contratoDialog()).getByText('Subido el 20/12/2026 · 1,5 MB')).toBeTruthy();
+    });
+
+    it('uploading a PDF refreshes the list and the modal shows it', async () => {
+      const { db, requests } = fakeApi();
+      renderPage();
+      await loaded();
+      fireEvent.click(screen.getByRole('button', { name: 'Contrato de Ana Paz' }));
+      expect(within(contratoDialog()).getByText('Todavía no cargaste el contrato.')).toBeTruthy();
+      const pdf = new File(['%PDF-1.4'], 'contrato.pdf', { type: 'application/pdf' });
+      fireEvent.change(contratoDialog().querySelector('input[type="file"]'), { target: { files: [pdf] } });
+
+      expect(await within(contratoDialog()).findByText('Subido el 23/12/2026 · 0,0 MB')).toBeTruthy();
+      await waitFor(() => expect(listCalls(requests)).toEqual(['/api/inquilinos', '/api/inquilinos']));
+      expect(writes(requests).map((r) => [r.method, r.path, r.auth])).toEqual([['PUT', '/api/inquilinos/i2/contrato', 'Bearer abc']]);
+      expect(db.inquilinos[1].contrato).toEqual({ tamano: 8, subidoEn: '2026-12-23T15:00:00.000Z' });
+    });
   });
 
   describe('«Borrar» (SPEC 06)', () => {
