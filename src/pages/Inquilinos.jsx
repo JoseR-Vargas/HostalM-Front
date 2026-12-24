@@ -11,6 +11,8 @@ import { useAuth } from '../auth/useAuth';
 import {
   ESTADO_LABELS,
   cargaIdentity,
+  correccionPayload,
+  corregirLecturaAnterior,
   createInquilinoAdmin,
   fechaInput,
   fetchInquilinos,
@@ -20,8 +22,10 @@ import {
   resetInquilinoPassword,
   unidadesLibres,
   updateInquilino,
+  validateCorreccion,
   validateInquilino,
 } from '../lib/inquilinos';
+import { sanitizeMeasurementInput } from '../lib/measurement';
 import { getDefaultReceiptDate as today } from '../lib/receipts';
 import { fetchSedes, unidadLabel } from '../lib/sedes';
 
@@ -39,6 +43,7 @@ const MODAL_TITLES = {
   asignar: 'Asignar unidad',
   descartar: 'Descartar inquilino',
   reset: 'Resetear contraseña',
+  corregir: 'Corregir lectura anterior',
 };
 
 const SUBMIT_LABELS = { inquilino: 'Guardar', asignar: 'Asignar', descartar: 'Descartar', reset: 'Resetear' };
@@ -122,7 +127,7 @@ export default function Inquilinos() {
   const [status, setStatus] = useState('loading'); // loading | error | loaded
   const [loadError, setLoadError] = useState('');
 
-  // modal: { kind: 'inquilino' | 'asignar' | 'descartar' | 'reset', mode?: 'create' | 'edit', inquilino? }
+  // modal: { kind: 'inquilino' | 'asignar' | 'descartar' | 'reset' | 'corregir', mode?: 'create' | 'edit', inquilino? }
   const [modal, setModal] = useState(null);
   const [values, setValues] = useState({});
   const [errors, setErrors] = useState({});
@@ -195,6 +200,7 @@ export default function Inquilinos() {
     asignar: (form) => (form.unidadId ? {} : { unidadId: 'Elegí la unidad' }),
     descartar: () => ({}),
     reset: () => ({}),
+    corregir: validateCorreccion,
   };
 
   const handleSubmit = async (event) => {
@@ -209,6 +215,13 @@ export default function Inquilinos() {
       if (modal.kind === 'reset') {
         const { passwordTemporal: password } = await resetInquilinoPassword(token, modal.inquilino._id);
         setPasswordTemporal(password);
+        return;
+      }
+      if (modal.kind === 'corregir') {
+        // SPEC 17: the next meter load of the stay uses this value as its previous reading.
+        const { lecturaCorregida } = await corregirLecturaAnterior(token, modal.inquilino._id, correccionPayload(values));
+        setModal(null);
+        setNotice(`La próxima medición va a usar ${lecturaCorregida.valor} como anterior.`);
         return;
       }
       if (modal.kind === 'inquilino' && modal.mode === 'create') await createInquilinoAdmin(token, inquilinoPayload(values, modal));
@@ -314,6 +327,17 @@ export default function Inquilinos() {
                               {cargaTitle}
                             </Button>
                           ))}
+                        {isConfirmed(inquilino) && (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            aria-label={`Corregir lectura anterior de ${nombre}`}
+                            onClick={() => openModal({ kind: 'corregir', inquilino }, { valor: '', motivo: '' })}
+                          >
+                            Corregir lectura anterior
+                          </Button>
+                        )}
                         {isPending(inquilino) && (
                           <>
                             <Button
@@ -488,6 +512,31 @@ export default function Inquilinos() {
                 Se genera una contraseña temporal para {label}. La contraseña anterior deja de funcionar.
               </p>
             ))}
+          {modal?.kind === 'corregir' && (
+            <>
+              <p className="mb-4 font-semibold text-foreground">{`${label} · ${unidadLabel(modal.inquilino.unidad)}`}</p>
+              <Field
+                id="correccionValor"
+                label="Lectura anterior *"
+                type="text"
+                inputMode="decimal"
+                unit="kWh"
+                value={values.valor ?? ''}
+                onChange={(event) => setValues((previous) => ({ ...previous, valor: sanitizeMeasurementInput(event.target.value) }))}
+                error={Boolean(errors.valor)}
+                errorMessage={errors.valor}
+              />
+              <Field
+                id="correccionMotivo"
+                label="Motivo *"
+                type="text"
+                value={values.motivo ?? ''}
+                onChange={handleChange('motivo')}
+                error={Boolean(errors.motivo)}
+                errorMessage={errors.motivo}
+              />
+            </>
+          )}
           {serverError && (
             <Banner tone="error" role="alert" className="mt-4 p-3">
               {serverError}

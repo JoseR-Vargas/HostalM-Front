@@ -115,6 +115,30 @@ export const fetchInquilinos = (token, estado) =>
 /** Tenant added from `/admin/inquilinos`: with a sede and an optional unit. */
 export const createInquilinoAdmin = (token, body) => request(INQUILINOS_PATH, { method: 'POST', json: body, token });
 
+// Same rules as the backend (SPEC 17): a reading >= 0 and a reason of 3 to 200 characters.
+const VALOR_REGEX = /^\d+([.,]\d+)?$/;
+const MOTIVO_MIN = 3;
+const MOTIVO_MAX = 200;
+
+/** Field errors of «Corregir lectura anterior»; `{}` when valid. */
+export function validateCorreccion({ valor, motivo }) {
+  const motivoLength = String(motivo ?? '').trim().length;
+  return withoutEmpty({
+    valor: VALOR_REGEX.test(String(valor ?? '').trim()) ? null : 'Ingresá una lectura válida',
+    motivo: motivoLength >= MOTIVO_MIN && motivoLength <= MOTIVO_MAX ? null : 'Escribí el motivo de la corrección',
+  });
+}
+
+/** Body of PATCH /api/inquilinos/:id/lectura-anterior from validated form values. */
+export const correccionPayload = ({ valor, motivo }) => ({
+  valor: Number(String(valor).trim().replace(',', '.')),
+  motivo: String(motivo).trim(),
+});
+
+/** Sets the previous reading of the stay's next meter load (SPEC 17); resolves with `{ lecturaCorregida }`. */
+export const corregirLecturaAnterior = (token, id, { valor, motivo }) =>
+  request(`${INQUILINOS_PATH}/${id}/lectura-anterior`, { method: 'PATCH', json: { valor, motivo }, token });
+
 /** Resolves with `{ passwordTemporal }`, shown once. */
 export const resetInquilinoPassword = (token, id) =>
   request(`${INQUILINOS_PATH}/${id}/reset-password`, { method: 'POST', token });

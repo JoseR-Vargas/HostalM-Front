@@ -1,14 +1,16 @@
 import { apiFetch } from './apiClient';
 import { buildApiUrl, getApiBase } from './apiConfig';
-import { PRICE_PER_KWH } from './constants';
 import {
   calculateConsumo,
-  calculateMontoTotal,
-  isCurrentGreaterThanPrevious,
+  isCurrentBelowPrevious,
   isValidDni,
   isValidMeasurementFormat,
   normalizeMeasurement,
 } from './measurement';
+import { request } from './sedes';
+
+/** State of the stay's meter chain (SPEC 17). */
+export const ANTERIOR_PATH = '/api/calculos-medidor/anterior';
 
 const HISTORY_KEY = 'meterCalculations';
 const LAST_CALCULATION_KEY = 'lastCalculation';
@@ -33,62 +35,88 @@ function withoutPhotos(calculation) {
 
 /**
  * Validates the whole form. Returns `{ field: message }` (empty when valid).
- * `photos` tells whether each meter photo was chosen.
+ * - `hasAnterior` / `hasActual`: whether each meter photo was chosen
+ * - `anterior`: the stored previous reading of a chained load (SPEC 17); without it the load is the initial one and
+ *   the previous reading and its photo are typed and required
  */
-export function validateMeterForm(values, { hasAnterior, hasActual }) {
+export function validateMeterForm(values, { hasAnterior, hasActual, anterior }) {
   const errors = {};
+  const chained = typeof anterior === 'number';
+  const readings = chained ? ['medicionActual'] : ['medicionAnterior', 'medicionActual'];
 
   for (const field of ['nombre', 'apellido', 'dni', 'habitacion']) {
     if (!values[field].trim()) errors[field] = REQUIRED_MESSAGE;
   }
-  for (const field of ['medicionAnterior', 'medicionActual']) {
+  for (const field of readings) {
     const value = values[field].trim();
     if (!value) errors[field] = REQUIRED_MESSAGE;
     else if (!isValidMeasurementFormat(value)) errors[field] = MEASUREMENT_FORMAT_ERROR;
   }
 
-  if (!isCurrentGreaterThanPrevious(values.medicionAnterior, values.medicionActual)) {
-    errors.medicionActual = 'La medición actual debe ser mayor a la anterior';
+  // The previous reading as the backend names it: as stored, or as typed (normalized).
+  const previous = chained ? String(anterior) : normalizeMeasurement(values.medicionAnterior.trim());
+  if (isCurrentBelowPrevious(previous, values.medicionActual)) {
+    errors.medicionActual = `La medición actual no puede ser menor que la anterior (${previous})`;
   }
 
   if (values.dni && !isValidDni(values.dni)) errors.dni = DNI_ERROR;
 
-  if (!hasAnterior) errors.fotoAnterior = 'Debe cargar la foto del medidor del mes anterior';
+  if (!chained && !hasAnterior) errors.fotoAnterior = 'Subí la foto de la medición inicial';
   if (!hasActual) errors.fotoActual = 'Debe cargar la foto del medidor del mes actual';
 
   return errors;
 }
 
-/** Consumption (kWh) shown in the live preview, or null when it cannot be calculated. */
-export function getConsumptionPreview(anterior, actual) {
-  const previous = parseFloat(normalizeMeasurement(anterior)) || 0;
-  const current = parseFloat(normalizeMeasurement(actual)) || 0;
-  if (previous > 0 && current > previous) return calculateConsumo(previous, current);
-  return null;
+/** A reading as a number, or null when empty or not a number. */
+function readingValue(value) {
+  const text = String(value ?? '').trim();
+  if (!text) return null;
+  const number = parseFloat(normalizeMeasurement(text));
+  return Number.isFinite(number) ? number : null;
 }
 
-/** Builds the record sent to the server from validated form values. */
-export function buildMeterCalculation(values, { fotoAnterior, fotoActual }, now = new Date()) {
-  const anterior = parseFloat(normalizeMeasurement(values.medicionAnterior));
-  const actual = parseFloat(normalizeMeasurement(values.medicionActual));
-  const consumo = calculateConsumo(anterior, actual);
+/**
+ * Consumption (kWh) shown in the live preview, or null when it cannot be calculated. An equal reading gives 0
+ * (SPEC 17). `anterior` may be the stored number of a chained load. The amount that counts is the backend's.
+ */
+export function getConsumptionPreview(anterior, actual) {
+  const previous = readingValue(anterior);
+  const current = readingValue(actual);
+  if (previous === null || current === null || current < previous) return null;
+  return calculateConsumo(previous, current);
+}
 
-  return {
+/**
+ * Builds the record sent to the server from validated form values. The initial load (with `medicionAnterior`)
+ * carries both readings and photos; a chained one only the current reading and its photo (SPEC 17). Consumption,
+ * amount and date are calculated by the backend.
+ */
+export function buildMeterCalculation(values, { fotoAnterior, fotoActual }) {
+  const calculation = {
     nombre: values.nombre.trim(),
     apellido: values.apellido.trim(),
     dni: values.dni,
     habitacion: values.habitacion.trim(),
-    medicionAnterior: anterior,
-    medicionActual: actual,
-    consumoCalculado: consumo,
-    montoTotal: calculateMontoTotal(consumo),
-    precioKWH: PRICE_PER_KWH,
-    fotoAnterior,
+    medicionActual: parseFloat(normalizeMeasurement(values.medicionActual)),
     fotoActual,
-    fechaRegistro: now.toISOString(),
-    timestamp: now.getTime(),
   };
+  if (String(values.medicionAnterior ?? '').trim()) {
+    calculation.medicionAnterior = parseFloat(normalizeMeasurement(values.medicionAnterior));
+    calculation.fotoAnterior = fotoAnterior;
+  }
+  return calculation;
 }
+
+/**
+ * GET /api/calculos-medidor/anterior with the same `token` and `inquilinoId` the load is sent with (SPEC 17).
+ * Resolves with `{ inicial, medicionAnterior, origen, fecha, yaCargoEsteMes }`; rejects with the backend message and
+ * `status`.
+ */
+export const fetchAnterior = (token, inquilinoId) =>
+  request(inquilinoId ? `${ANTERIOR_PATH}?inquilinoId=${encodeURIComponent(inquilinoId)}` : ANTERIOR_PATH, {
+    token,
+    sessionErrors: false,
+  });
 
 function buildFormData(calculation) {
   const formData = new FormData();
@@ -96,13 +124,10 @@ function buildFormData(calculation) {
   formData.append('apellido', calculation.apellido);
   formData.append('dni', calculation.dni);
   formData.append('habitacion', calculation.habitacion);
-  formData.append('medicionAnterior', calculation.medicionAnterior.toString());
+  if (calculation.medicionAnterior !== undefined) {
+    formData.append('medicionAnterior', calculation.medicionAnterior.toString());
+  }
   formData.append('medicionActual', calculation.medicionActual.toString());
-  formData.append('consumoCalculado', calculation.consumoCalculado.toString());
-  formData.append('montoTotal', calculation.montoTotal.toString());
-  formData.append('precioKWH', calculation.precioKWH.toString());
-  formData.append('fechaRegistro', calculation.fechaRegistro);
-  formData.append('timestamp', calculation.timestamp.toString());
   if (calculation.fotoAnterior) formData.append('fotoAnterior', calculation.fotoAnterior);
   if (calculation.fotoActual) formData.append('fotoActual', calculation.fotoActual);
   return formData;
@@ -111,7 +136,8 @@ function buildFormData(calculation) {
 /**
  * POST /api/calculos-medidor (multipart) with `token`: the tenant's, or the admin's plus the `inquilinoId` of the
  * stay it loads for (SPEC 08). The backend takes the identity from the stay and ignores the one in the body.
- * Throws an Error with a user-facing detail (and the HTTP `status`) when the server rejects the data.
+ * Resolves with the response, whose `data` is the saved reading with the consumption and amount calculated by the
+ * backend (SPEC 17). Throws an Error with a user-facing detail (and the HTTP `status`) when the server rejects the data.
  */
 export async function submitMeterCalculation(calculation, { token, inquilinoId } = {}) {
   const formData = buildFormData(calculation);

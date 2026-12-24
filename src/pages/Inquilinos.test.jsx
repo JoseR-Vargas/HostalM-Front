@@ -10,8 +10,10 @@ vi.mock('../components/NotificationBell', () => ({ default: () => null }));
 const TODAY = new Date().toLocaleDateString('en-CA');
 const RESET_TEXT = 'Contraseña temporal: Ab3dE5gH7j. Copiala ahora; no se vuelve a mostrar.';
 
-/** In-memory stand-in for the admin API of SPEC 05; `requests` records every call. */
-function fakeApi({ failWrites, failList, failDelete, failCarga } = {}) {
+const INICIAL = { inicial: true, medicionAnterior: null, origen: 'inicial', fecha: null, yaCargoEsteMes: false };
+
+/** In-memory stand-in for the admin API of SPEC 05; `requests` records every call. `anterior`: the chain state (SPEC 17). */
+function fakeApi({ failWrites, failList, failDelete, failCarga, failCorreccion, anterior = INICIAL } = {}) {
   const db = {
     sedes: [
       { _id: 's1', nombre: 'Hostal Mayelewoo', direccion: 'Calle 1', principal: true, activa: true },
@@ -87,8 +89,13 @@ function fakeApi({ failWrites, failList, failDelete, failCarga } = {}) {
     if (failWrites && init.method !== 'GET') return reply({ success: false, message: failWrites }, 409);
     if (init.method === 'POST' && (pathname === '/api/calculos-medidor' || pathname === '/api/vouchers')) {
       if (failCarga) return reply({ success: false, message: failCarga }, 409);
-      return reply({ success: true, message: 'ok' }, 201);
+      // The backend calculates the consumption (SPEC 17).
+      const data = pathname === '/api/calculos-medidor'
+        ? { consumoCalculado: Number(body.get('medicionActual')) - Number(body.get('medicionAnterior')) }
+        : undefined;
+      return reply({ success: true, message: 'ok', data }, 201);
     }
+    if (init.method === 'GET' && pathname === '/api/calculos-medidor/anterior') return ok(anterior);
     if (init.method === 'GET' && pathname === '/api/inquilinos') {
       if (failList) return reply({ success: false, message: failList }, 500);
       const filtro = searchParams.get('estado');
@@ -122,6 +129,11 @@ function fakeApi({ failWrites, failList, failDelete, failCarga } = {}) {
       const inquilino = db.inquilinos.find((i) => i._id === match[1]);
       inquilino.fechaSalida = body.fechaSalida;
       return ok(inquilino);
+    }
+    match = pathname.match(/^\/api\/inquilinos\/(\w+)\/lectura-anterior$/);
+    if (init.method === 'PATCH' && match) {
+      if (failCorreccion) return reply({ success: false, message: failCorreccion }, 409);
+      return ok({ lecturaCorregida: { ...body, fecha: '2026-12-20T14:03:00.000Z' } });
     }
     match = pathname.match(/^\/api\/inquilinos\/(\w+)\/reset-password$/);
     if (init.method === 'POST' && match) return ok({ passwordTemporal: 'Ab3dE5gH7j' });
@@ -225,7 +237,7 @@ describe('Inquilinos', () => {
     renderPage();
     await loaded();
     const actions = (name) => within(row(name)).getAllByRole('button').map((b) => b.textContent);
-    expect(actions('Jennifer Martínez')).toEqual(['Editar', 'Cargar medición', 'Cargar voucher', 'Borrar']);
+    expect(actions('Jennifer Martínez')).toEqual(['Editar', 'Cargar medición', 'Cargar voucher', 'Corregir lectura anterior', 'Borrar']);
     expect(actions('Ana Paz')).toEqual(['Editar', 'Asignar unidad', 'Descartar', 'Resetear contraseña', 'Borrar']);
     expect(actions('Luis Sosa')).toEqual(['Editar', 'Asignar unidad', 'Descartar', 'Borrar']);
   });
@@ -562,6 +574,7 @@ describe('Inquilinos', () => {
       expect(cargaDialog().classList.contains('show')).toBe(true);
       expect(within(cargaDialog()).getByText('Cargar medición', { selector: '#cargaModalTitle' })).toBeTruthy();
       expect(within(cargaDialog()).getByText('Jennifer Martínez · Habitación 4')).toBeTruthy();
+      await waitFor(() => expect(document.querySelector('#calculatorForm')).toBeTruthy());
       expect(identityValues()).toEqual(['Jennifer', 'Martínez', '12.345.678', 'jen@example.com', '4']);
 
       fireEvent.change(document.querySelector('#medicionAnterior'), { target: { value: '100.0' } });
@@ -574,8 +587,23 @@ describe('Inquilinos', () => {
       const [carga] = writes(requests);
       expect([carga.method, carga.path, carga.auth]).toEqual(['POST', '/api/calculos-medidor', 'Bearer abc']);
       expect(carga.body.get('inquilinoId')).toBe('i1');
-      expect(carga.body.get('consumoCalculado')).toBe('10.5');
+      expect(carga.body.has('consumoCalculado')).toBe(false);
+      expect(requests.find((r) => r.path.startsWith('/api/calculos-medidor/anterior'))).toEqual({
+        method: 'GET',
+        path: '/api/calculos-medidor/anterior?inquilinoId=i1',
+        body: undefined,
+        auth: 'Bearer abc',
+      });
       expect(document.querySelector('#modalAmount').textContent).toBe('10.5 kWh');
+    });
+
+    it('«Cargar medición» for a tenant that already has this month\'s reading shows the notice (SPEC 17)', async () => {
+      fakeApi({ anterior: { inicial: false, medicionAnterior: 2.45, origen: 'previa', fecha: '2026-12-20T14:03:00.000Z', yaCargoEsteMes: true } });
+      renderPage();
+      await loaded();
+      fireEvent.click(screen.getByRole('button', { name: 'Cargar medición de Jennifer Martínez' }));
+      expect((await within(cargaDialog()).findByTestId('medicion-notice')).textContent).toBe('Este inquilino ya tiene la medición de este mes.');
+      expect(cargaDialog().querySelector('#calculatorForm')).toBeNull();
     });
 
     it('«Cargar voucher» sends with the admin token and `inquilinoId`, and shows a backend rejection', async () => {
@@ -611,6 +639,72 @@ describe('Inquilinos', () => {
       expect(cargaDialog().classList.contains('show')).toBe(false);
       expect(writes(requests)).toEqual([]);
       expect(names()).toEqual(['Jennifer Martínez', 'Ana Paz', 'Luis Sosa']);
+    });
+  });
+
+  describe('«Corregir lectura anterior» (SPEC 17)', () => {
+    const corregir = () => fireEvent.click(screen.getByRole('button', { name: 'Corregir lectura anterior de Jennifer Martínez' }));
+    const fieldError = (id) => document.querySelector(`#${id}`).closest('.form-group').querySelector('.error-message')?.textContent;
+
+    it('only a confirmed tenant has it', async () => {
+      fakeApi();
+      renderPage();
+      await loaded();
+      expect(within(row('Ana Paz')).queryByRole('button', { name: /Corregir lectura anterior/ })).toBeNull();
+      expect(within(row('Luis Sosa')).queryByRole('button', { name: /Corregir lectura anterior/ })).toBeNull();
+    });
+
+    it('opens the modal with the tenant and unit, «Lectura anterior *», «Motivo *» and «Guardar»', async () => {
+      fakeApi();
+      renderPage();
+      await loaded();
+      corregir();
+      expect(dialog().classList.contains('show')).toBe(true);
+      expect(within(dialog()).getByText('Corregir lectura anterior', { selector: '#inquilinosModalTitle' })).toBeTruthy();
+      expect(within(dialog()).getByText('Jennifer Martínez · Habitación 4')).toBeTruthy();
+      expect(within(dialog()).getByLabelText('Lectura anterior *').value).toBe('');
+      expect(within(dialog()).getByLabelText('Motivo *').value).toBe('');
+      expect(within(dialog()).getByRole('button', { name: 'Guardar' })).toBeTruthy();
+    });
+
+    it('checks the reading and the reason before sending', async () => {
+      const { requests } = fakeApi();
+      renderPage();
+      await loaded();
+      corregir();
+      save();
+      expect(fieldError('correccionValor')).toBe('Ingresá una lectura válida');
+      expect(fieldError('correccionMotivo')).toBe('Escribí el motivo de la corrección');
+      expect(writes(requests)).toEqual([]);
+    });
+
+    it('sends the correction, closes the modal and says which reading the next load uses', async () => {
+      const { requests } = fakeApi();
+      renderPage();
+      await loaded();
+      corregir();
+      type('correccionValor', '2,45');
+      type('correccionMotivo', '  Lectura mal cargada ');
+      save();
+
+      expect((await screen.findByText('La próxima medición va a usar 2.45 como anterior.')).dataset.tone).toBe('success');
+      expect(dialog().classList.contains('show')).toBe(false);
+      expect(writes(requests)).toEqual([
+        { method: 'PATCH', path: '/api/inquilinos/i1/lectura-anterior', body: { valor: 2.45, motivo: 'Lectura mal cargada' }, auth: 'Bearer abc' },
+      ]);
+    });
+
+    it('shows the backend message in the modal and keeps it open', async () => {
+      fakeApi({ failCorreccion: 'La estadía ya terminó' });
+      renderPage();
+      await loaded();
+      corregir();
+      type('correccionValor', '2.45');
+      type('correccionMotivo', 'Lectura mal cargada');
+      save();
+      expect((await within(dialog()).findByRole('alert')).textContent).toBe('La estadía ya terminó');
+      expect(dialog().classList.contains('show')).toBe(true);
+      expect(screen.queryByText(/La próxima medición/)).toBeNull();
     });
   });
 });
