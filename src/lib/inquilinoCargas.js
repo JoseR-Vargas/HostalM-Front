@@ -1,3 +1,4 @@
+import { fetchPdf } from './inquilinos';
 import { formatMoney } from './money';
 import { request } from './sedes';
 
@@ -13,8 +14,9 @@ const FECHA_FORMAT = new Intl.DateTimeFormat('es-AR', {
 });
 
 /**
- * `{ mediciones, vouchers }` (at most 10 each, newest first) of the current stay; each medición has only `_id`
- * and `fechaRegistro` (SPEC 18). Rejects with `status: 401` when the token is no longer valid.
+ * `{ mediciones, vouchers, recibosAlquiler, recibosServicios }` (at most 10 each, newest first) of the current stay;
+ * each medición has only `_id` and `fechaRegistro` (SPEC 18), each recibo only `_id`, `periodo` and `enviadoEn`
+ * (SPEC 19). Rejects with `status: 401` when the token is no longer valid.
  */
 export const fetchMisCargas = (token) => request(MIS_CARGAS_PATH, { token, sessionErrors: false });
 
@@ -32,3 +34,18 @@ export const medicionRow = ({ fechaRegistro }) => formatFecha(fechaRegistro);
 /** "dd/mm/aaaa · $ 15.000,50 · •••• 1234 · Pendiente". */
 export const voucherRow = ({ timestamp, monto, ref4, estado }) =>
   [formatFecha(timestamp), formatMonto(monto), `•••• ${ref4}`, capitalize(estado)].join(' · ');
+
+/** "Diciembre 2026 · 24/12/2026": the period as it was sent and the send date (SPEC 19). */
+export const reciboRow = ({ periodo, enviadoEn }) => `${periodo} · ${formatFecha(enviadoEn)}`;
+
+/** The PDF of one of the tenant's sent receipts (SPEC 19). */
+export const reciboArchivoPath = (id) => `/api/auth/inquilinos/me/recibos/${encodeURIComponent(id)}/archivo`;
+
+/**
+ * The receipt PDF as an `ArrayBuffer`, for the in-app viewer (no URL of the file is ever put on the page).
+ * Rejects with the backend message and `status` (a 401 keeps the backend message: tenant session).
+ */
+export async function fetchReciboPdf(token, id) {
+  const blob = await fetchPdf(reciboArchivoPath(id), token, { sessionErrors: false });
+  return blob.arrayBuffer();
+}

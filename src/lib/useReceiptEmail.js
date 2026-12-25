@@ -17,10 +17,10 @@ export function useReceiptEmail() {
 
   const resetStatus = () => setStatus(null);
 
-  const send = async ({ blob, filename, tipo, destinatarios, cliente, periodo }) => {
+  const send = async ({ blob, filename, tipo, destinatarios, cliente, periodo, inquilinoId }) => {
     setSending(true);
     try {
-      await sendReceiptEmail({ token, blob, filename, tipo, destinatarios, cliente, periodo });
+      await sendReceiptEmail({ token, blob, filename, tipo, destinatarios, cliente, periodo, inquilinoId });
       setStatus({ tone: 'success', message: `Comprobante enviado a ${destinatarios.join(', ')}` });
     } catch (error) {
       console.error('Error enviando el comprobante por email:', error);

@@ -1,6 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MIS_CARGAS_PATH, fetchMisCargas, formatFecha, medicionRow, voucherRow } from './inquilinoCargas';
-import { API, fail, mockApi, ok } from '../pages/tenantTestUtils';
+import {
+  MIS_CARGAS_PATH,
+  fetchMisCargas,
+  fetchReciboPdf,
+  formatFecha,
+  medicionRow,
+  reciboArchivoPath,
+  reciboRow,
+  voucherRow,
+} from './inquilinoCargas';
+import { API, fail, mockApi, ok, pdf } from '../pages/tenantTestUtils';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -65,5 +74,41 @@ describe('voucherRow', () => {
 
   it('capitalizes any status', () => {
     expect(voucherRow({ ...VOUCHER, estado: 'aprobado', monto: 20000 })).toBe('21/12/2026 · $ 20.000 · •••• 1234 · Aprobado');
+  });
+});
+
+describe('reciboRow', () => {
+  it('shows period · dd/mm/aaaa of the send date (SPEC 19)', () => {
+    expect(reciboRow({ _id: 'r1', periodo: 'Diciembre 2026', enviadoEn: '2026-12-24T18:00:00.000Z' })).toBe(
+      'Diciembre 2026 · 24/12/2026',
+    );
+  });
+
+  it('keeps the period as it was sent and uses the hostal day (Córdoba, UTC-3)', () => {
+    expect(reciboRow({ _id: 'r2', periodo: 'Marzo', enviadoEn: '2026-03-01T02:00:00.000Z' })).toBe('Marzo · 28/02/2026');
+  });
+});
+
+describe('fetchReciboPdf', () => {
+  it('reads GET /api/auth/inquilinos/me/recibos/:id/archivo with the tenant token and resolves with an ArrayBuffer', async () => {
+    const requests = mockApi({ 'GET /api/auth/inquilinos/me/recibos/r1/archivo': pdf() });
+
+    const buffer = await fetchReciboPdf('tok', 'r1');
+
+    expect(buffer).toBeInstanceOf(ArrayBuffer);
+    expect(new TextDecoder().decode(buffer)).toBe('%PDF-1.4');
+    expect(reciboArchivoPath('r1')).toBe('/api/auth/inquilinos/me/recibos/r1/archivo');
+    expect(requests).toEqual([
+      { method: 'GET', path: '/api/auth/inquilinos/me/recibos/r1/archivo', body: undefined, auth: 'Bearer tok' },
+    ]);
+    expect(String(fetch.mock.calls[0][0])).toBe(`${API}/api/auth/inquilinos/me/recibos/r1/archivo`);
+  });
+
+  it.each([
+    ['404', 'Recibo no encontrado', 404],
+    ['401 (keeps the backend message)', 'Unauthorized', 401],
+  ])('rejects with the status and the backend message on a %s', async (_name, message, status) => {
+    mockApi({ 'GET /api/auth/inquilinos/me/recibos/r1/archivo': fail(message, status) });
+    await expect(fetchReciboPdf('tok', 'r1')).rejects.toMatchObject({ status, message });
   });
 });
