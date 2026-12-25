@@ -56,3 +56,14 @@ export function textFields(parts) {
 export function fileParts(parts) {
   return parts.filter((part) => part.filename !== undefined);
 }
+
+/** The raw bytes of the file part `name` of a multipart body (e.g. the PDF the admin emailed), or `null`. */
+export function filePayload(body, contentType, name) {
+  const match = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(contentType ?? '');
+  if (!body || !match) return null;
+  const boundary = Buffer.from(`\r\n--${(match[1] ?? match[2]).trim()}`);
+  const header = body.indexOf(`name="${name}"; filename=`);
+  if (header === -1) return null;
+  const start = body.indexOf('\r\n\r\n', header) + 4;
+  return body.subarray(start, body.indexOf(boundary, start));
+}

@@ -24,3 +24,26 @@ export function fakePdf(name = 'contrato.pdf', megabytes = 1.5) {
   const header = Buffer.from('%PDF-1.4\n');
   return { name, mimeType: 'application/pdf', buffer: Buffer.concat([header, Buffer.alloc(Math.round(megabytes * 1024 * 1024) - header.length)]) };
 }
+
+/**
+ * A real, minimal PDF of `pages` blank A4 pages (valid xref), that pdf.js can open: the receipt viewer of SPEC 19
+ * draws one canvas per page.
+ */
+export function realPdf(pages = 2) {
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    `<< /Type /Pages /Kids [${Array.from({ length: pages }, (_, index) => `${index + 3} 0 R`).join(' ')}] /Count ${pages} >>`,
+    ...Array.from({ length: pages }, () => '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>'),
+  ];
+  let body = '%PDF-1.4\n';
+  const offsets = objects.map((object, index) => {
+    const offset = body.length;
+    body += `${index + 1} 0 obj\n${object}\nendobj\n`;
+    return offset;
+  });
+  const xref = body.length;
+  body += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  body += offsets.map((offset) => `${String(offset).padStart(10, '0')} 00000 n \n`).join('');
+  body += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(body, 'latin1');
+}

@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PATHS } from '../app/paths';
 import { clearInquilinoToken, getInquilinoToken } from '../auth/inquilinoSession';
+import PdfViewer from '../components/PdfViewer';
 import PublicHeader from '../components/PublicHeader';
 import { CARGA_NOTICES } from '../components/TenantCargaGate';
 import { FormError } from '../components/TenantAccount';
 import { Spinner } from '../components/ui';
 import { HOSTAL_NAME } from '../lib/constants';
-import { fetchMisCargas, medicionRow, voucherRow } from '../lib/inquilinoCargas';
+import { fetchMisCargas, fetchReciboPdf, medicionRow, reciboRow, voucherRow } from '../lib/inquilinoCargas';
 import { fetchPerfil } from '../lib/inquilinoAuth';
 
 const SECTIONS = [
@@ -32,6 +33,10 @@ const accountLinks = (signedIn) =>
         { to: PATHS.appRegistro, label: 'Registrarme como inquilino', className: ACCOUNT_PRIMARY },
         { to: PATHS.appLogin, label: 'Iniciar sesión', className: ACCOUNT_SECONDARY },
       ];
+
+// A receipt row opens the viewer: a full-width button, big enough to tap.
+const ROW_BUTTON =
+  'flex min-h-[44px] w-full cursor-pointer items-center rounded-lg border-0 bg-transparent px-2 text-left text-[0.95rem] font-semibold text-primary hover:bg-band focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 
 const CARD =
   'app-home-link flex min-h-[120px] flex-col items-center justify-center gap-2 rounded-2xl border border-border bg-white p-6 text-center shadow-[0_12px_40px_rgba(0,0,0,0.08)] transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
@@ -66,8 +71,16 @@ function HistoryList({ title, rows, empty }) {
         <p className="text-[0.95rem] text-muted">{empty}</p>
       ) : (
         <ul className="grid gap-2 text-[0.95rem] text-foreground">
-          {rows.map(({ key, text }) => (
-            <li key={key}>{text}</li>
+          {rows.map(({ key, text, onOpen }) => (
+            <li key={key}>
+              {onOpen ? (
+                <button type="button" className={ROW_BUTTON} onClick={onOpen}>
+                  {text}
+                </button>
+              ) : (
+                text
+              )}
+            </li>
           ))}
         </ul>
       )}
@@ -75,15 +88,69 @@ function HistoryList({ title, rows, empty }) {
   );
 }
 
-/** «Mis mediciones» and «Mis vouchers»: the tenant's latest loads, data only (no photos). */
-function History({ cargas, error }) {
+/**
+ * The receipt open in the viewer (SPEC 19): `{ title, data, error }`, `data` being the PDF `ArrayBuffer` once fetched.
+ * A 401 closes the viewer and the session (`onUnauthorized`); another error shows the viewer's error message.
+ */
+function useReceiptViewer(token, onUnauthorized) {
+  const [viewer, setViewer] = useState(null);
+  const current = useRef(null);
+
+  const open = (recibo) => {
+    const title = reciboRow(recibo);
+    const opening = {};
+    current.current = opening;
+    setViewer({ title, data: null, error: false });
+    fetchReciboPdf(token, recibo._id)
+      .then((data) => current.current === opening && setViewer({ title, data, error: false }))
+      .catch((requestError) => {
+        if (current.current !== opening) return;
+        if (requestError.status === 401) {
+          current.current = null;
+          setViewer(null);
+          onUnauthorized();
+        } else {
+          setViewer({ title, data: null, error: true });
+        }
+      });
+  };
+
+  const close = () => {
+    current.current = null;
+    setViewer(null);
+  };
+
+  return { viewer, open, close };
+}
+
+/**
+ * «Mis mediciones» and «Mis vouchers» (data only, no photos), then «Mis recibos de alquiler» and «Mis recibos de
+ * servicios»: tapping a receipt opens it in the in-app viewer (SPEC 19). A list an older backend does not send is
+ * shown empty.
+ */
+function History({ cargas, error, token, onUnauthorized }) {
+  const { viewer, open, close } = useReceiptViewer(token, onUnauthorized);
   if (error) return <p className="mt-8 text-center text-[0.95rem] text-muted">{HISTORY_ERROR}</p>;
   if (!cargas) return <Loading />;
-  const rows = (list, format) => list.slice(0, HISTORY_LIMIT).map((item) => ({ key: item._id, text: format(item) }));
+  const rows = (list, format, onOpen) =>
+    (Array.isArray(list) ? list : [])
+      .slice(0, HISTORY_LIMIT)
+      .map((item) => ({ key: item._id, text: format(item), onOpen: onOpen && (() => onOpen(item)) }));
   return (
     <div className="mt-8 grid gap-4">
       <HistoryList title="Mis mediciones" rows={rows(cargas.mediciones, medicionRow)} empty="Todavía no cargaste mediciones." />
       <HistoryList title="Mis vouchers" rows={rows(cargas.vouchers, voucherRow)} empty="Todavía no cargaste vouchers." />
+      <HistoryList
+        title="Mis recibos de alquiler"
+        rows={rows(cargas.recibosAlquiler, reciboRow, open)}
+        empty="Todavía no tenés recibos de alquiler."
+      />
+      <HistoryList
+        title="Mis recibos de servicios"
+        rows={rows(cargas.recibosServicios, reciboRow, open)}
+        empty="Todavía no tenés recibos de servicios."
+      />
+      {viewer && <PdfViewer title={viewer.title} data={viewer.data} error={viewer.error} onClose={close} />}
     </div>
   );
 }
@@ -123,7 +190,7 @@ function useTenantHome(token, onUnauthorized) {
   return state;
 }
 
-function TenantContent({ perfil, perfilError, cargas, cargasError }) {
+function TenantContent({ perfil, perfilError, cargas, cargasError, token, onUnauthorized }) {
   if (perfilError) return <FormError message={perfilError} />;
   if (!perfil) return <Loading />;
   if (!canLoad(perfil)) {
@@ -136,16 +203,16 @@ function TenantContent({ perfil, perfilError, cargas, cargasError }) {
   return (
     <>
       <Sections />
-      <History cargas={cargas} error={cargasError} />
+      <History cargas={cargas} error={cargasError} token={token} onUnauthorized={onUnauthorized} />
     </>
   );
 }
 
 /**
  * Start screen of the tenant app «Hostal Mayelewoo» (SPEC 04, SPEC 16). Without a tenant session it only offers
- * to register or sign in. With one it reads the profile: a confirmed tenant sees the Medidores and Vouchers cards
- * and its latest loads; a pending one or one without a current stay sees the SPEC 08 notice. «Mi perfil» stays
- * below in both cases.
+ * to register or sign in. With one it reads the profile: a confirmed tenant sees the Medidores and Vouchers cards,
+ * its latest loads and its sent receipts (SPEC 19); a pending one or one without a current stay sees the SPEC 08
+ * notice. «Mi perfil» stays below in both cases.
  */
 export default function AppHome() {
   const [token, setToken] = useState(() => getInquilinoToken());
@@ -169,7 +236,7 @@ export default function AppHome() {
             {signedIn ? 'Elegí qué querés cargar.' : 'Iniciá sesión para cargar tus mediciones y vouchers.'}
           </p>
 
-          {signedIn && <TenantContent {...tenant} />}
+          {signedIn && <TenantContent {...tenant} token={token} onUnauthorized={onUnauthorized} />}
 
           <nav aria-label="Cuenta del inquilino" className="mt-8 grid gap-3">
             {accountLinks(signedIn).map(({ to, label, className }) => (

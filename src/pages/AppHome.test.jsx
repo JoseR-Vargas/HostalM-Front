@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import AppHome from './AppHome';
-import { PERFIL, PERFIL_CONFIRMADO, TOKEN_KEY, fail, mockApi, ok, renderAt } from './tenantTestUtils';
+import { PERFIL, PERFIL_CONFIRMADO, TOKEN_KEY, fail, mockApi, ok, pdf, renderAt } from './tenantTestUtils';
+
+// pdf.js needs a real canvas and a worker (the viewer has its own tests): a one-page document stands in for it.
+vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({ GlobalWorkerOptions: {}, getDocument: vi.fn() }));
+vi.mock('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url', () => ({ default: '/assets/pdf.worker.min.mjs' }));
 
 const NO_SESSION_TEXT = 'Iniciá sesión para cargar tus mediciones y vouchers.';
 const SESSION_TEXT = 'Elegí qué querés cargar.';
@@ -24,6 +29,11 @@ const voucher = (day, overrides = {}) => ({
   estado: 'pendiente',
   ...overrides,
 });
+
+// `me/cargas` sends each receipt with only `_id`, `periodo` and `enviadoEn` (SPEC 19).
+const recibo = (id, periodo, day) => ({ _id: id, periodo, enviadoEn: `2026-12-${String(day).padStart(2, '0')}T18:00:00.000Z` });
+
+const ALL_HEADINGS = ['Mis mediciones', 'Mis vouchers', 'Mis recibos de alquiler', 'Mis recibos de servicios'];
 
 function jwt(payload) {
   const encode = (value) => btoa(JSON.stringify(value)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
@@ -51,6 +61,17 @@ const historyHeadings = () => screen.queryAllByRole('heading', { level: 3 }).map
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
+  getDocument.mockReset();
+  getDocument.mockReturnValue({
+    promise: Promise.resolve({
+      numPages: 1,
+      getPage: async () => ({
+        getViewport: ({ scale }) => ({ width: 600 * scale, height: 800 * scale }),
+        render: () => ({ promise: Promise.resolve() }),
+      }),
+    }),
+    destroy: vi.fn(),
+  });
 });
 afterEach(() => {
   cleanup();
@@ -116,7 +137,7 @@ describe('AppHome with a confirmed tenant', () => {
       ['Vouchers', '/app/vouchers'],
     ]);
     expect(accountLinks()).toEqual([['Mi perfil', '/app/perfil']]);
-    expect(historyHeadings()).toEqual(['Mis mediciones', 'Mis vouchers']);
+    expect(historyHeadings()).toEqual(ALL_HEADINGS);
     expect(historyRows('Mis mediciones')).toEqual(['20/12/2026', '05/12/2026']);
     expect(historyRows('Mis vouchers')).toEqual([
       '21/12/2026 · $ 15.000,50 · •••• 1234 · Pendiente',
@@ -156,7 +177,10 @@ describe('AppHome with a confirmed tenant', () => {
 
     expect(await screen.findByText('Todavía no cargaste mediciones.')).toBeTruthy();
     expect(screen.getByText('Todavía no cargaste vouchers.')).toBeTruthy();
-    expect(historyHeadings()).toEqual(['Mis mediciones', 'Mis vouchers']);
+    // An older backend without the receipt lists: both receipt cards show their empty text (SPEC 19).
+    expect(screen.getByText('Todavía no tenés recibos de alquiler.')).toBeTruthy();
+    expect(screen.getByText('Todavía no tenés recibos de servicios.')).toBeTruthy();
+    expect(historyHeadings()).toEqual(ALL_HEADINGS);
     expect(historyRows('Mis mediciones')).toEqual([]);
     expect(historyRows('Mis vouchers')).toEqual([]);
     expect(sectionLinks()).toHaveLength(2);
@@ -190,6 +214,121 @@ describe('AppHome with a confirmed tenant', () => {
     await screen.findByText('Todavía no cargaste vouchers.');
     const hrefs = [...container.querySelectorAll('a')].map((a) => a.getAttribute('href'));
     expect(hrefs.some((href) => /^\/admin|dashboard|sedes/.test(href))).toBe(false);
+  });
+});
+
+describe('AppHome receipts of a confirmed tenant (SPEC 19)', () => {
+  const RECIBO_ROUTE = 'GET /api/auth/inquilinos/me/recibos/r2/archivo';
+  const cargas = (overrides = {}) => ({
+    mediciones: [],
+    vouchers: [],
+    recibosAlquiler: [recibo('r2', 'Diciembre 2026', 24), recibo('r1', 'Noviembre 2026', 3)],
+    recibosServicios: [recibo('s1', 'Diciembre 2026', 20)],
+    ...overrides,
+  });
+  const rowButton = (title, name) =>
+    [...screen.getByRole('heading', { name: title, level: 3 }).parentElement.querySelectorAll('button')].find(
+      (button) => button.textContent === name,
+    );
+  const viewer = () => screen.queryByRole('dialog', { name: 'Diciembre 2026 · 24/12/2026' });
+
+  it('shows «Mis recibos de alquiler» and «Mis recibos de servicios» as separate cards below «Mis vouchers»', async () => {
+    signIn();
+    mockApi({ [PERFIL_ROUTE]: ok(PERFIL_CONFIRMADO), [CARGAS_ROUTE]: ok(cargas()) });
+    const { container } = renderPage();
+
+    expect(await screen.findByText('Noviembre 2026 · 03/12/2026')).toBeTruthy();
+    expect(historyHeadings()).toEqual(ALL_HEADINGS);
+    expect(historyRows('Mis recibos de alquiler')).toEqual(['Diciembre 2026 · 24/12/2026', 'Noviembre 2026 · 03/12/2026']);
+    expect(historyRows('Mis recibos de servicios')).toEqual(['Diciembre 2026 · 20/12/2026']);
+    expect(rowButton('Mis recibos de alquiler', 'Diciembre 2026 · 24/12/2026').type).toBe('button');
+    expect(container.querySelectorAll('a[href*="recibos"], iframe')).toHaveLength(0);
+    expect(viewer()).toBeNull();
+  });
+
+  it('shows the empty texts when there are no receipts', async () => {
+    signIn();
+    mockApi({
+      [PERFIL_ROUTE]: ok(PERFIL_CONFIRMADO),
+      [CARGAS_ROUTE]: ok(cargas({ recibosAlquiler: [], recibosServicios: [] })),
+    });
+    renderPage();
+
+    expect(await screen.findByText('Todavía no tenés recibos de alquiler.')).toBeTruthy();
+    expect(screen.getByText('Todavía no tenés recibos de servicios.')).toBeTruthy();
+    expect(historyRows('Mis recibos de alquiler')).toEqual([]);
+    expect(historyRows('Mis recibos de servicios')).toEqual([]);
+  });
+
+  it('shows at most 10 receipts of each kind, in the order they come', async () => {
+    signIn();
+    const list = (prefix) => Array.from({ length: 12 }, (_, index) => recibo(`${prefix}${index}`, `Mes ${index}`, 28 - index));
+    mockApi({
+      [PERFIL_ROUTE]: ok(PERFIL_CONFIRMADO),
+      [CARGAS_ROUTE]: ok(cargas({ recibosAlquiler: list('a'), recibosServicios: list('s') })),
+    });
+    renderPage();
+
+    await screen.findAllByText('Mes 0 · 28/12/2026');
+    expect(historyRows('Mis recibos de alquiler')).toEqual(list('a').slice(0, 10).map((r, i) => `Mes ${i} · ${28 - i}/12/2026`));
+    expect(historyRows('Mis recibos de servicios')).toHaveLength(10);
+  });
+
+  it('tapping a receipt fetches its PDF with the tenant token and opens it in the viewer', async () => {
+    signIn();
+    const requests = mockApi({ [PERFIL_ROUTE]: ok(PERFIL_CONFIRMADO), [CARGAS_ROUTE]: ok(cargas()), [RECIBO_ROUTE]: pdf() });
+    renderPage();
+    await screen.findByText('Diciembre 2026 · 24/12/2026');
+
+    fireEvent.click(rowButton('Mis recibos de alquiler', 'Diciembre 2026 · 24/12/2026'));
+
+    expect(viewer()).toBeTruthy();
+    expect(screen.getByText('Cargando recibo…')).toBeTruthy();
+    await waitFor(() => expect(viewer().querySelectorAll('canvas')).toHaveLength(1));
+    expect(screen.queryByText('Cargando recibo…')).toBeNull();
+    expect(requests.at(-1)).toEqual({
+      method: 'GET',
+      path: '/api/auth/inquilinos/me/recibos/r2/archivo',
+      body: undefined,
+      auth: 'Bearer tok',
+    });
+    expect(new TextDecoder().decode(getDocument.mock.calls[0][0].data)).toBe('%PDF-1.4');
+    expect(viewer().querySelectorAll('a, iframe, embed, object')).toHaveLength(0);
+
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Cerrar' })));
+    expect(viewer()).toBeNull();
+    expect(historyRows('Mis recibos de alquiler')).toHaveLength(2);
+  });
+
+  it('shows «No se pudo abrir el recibo.» when the PDF cannot be fetched, and keeps the session', async () => {
+    signIn();
+    mockApi({
+      [PERFIL_ROUTE]: ok(PERFIL_CONFIRMADO),
+      [CARGAS_ROUTE]: ok(cargas()),
+      [RECIBO_ROUTE]: fail('Recibo no encontrado', 404),
+    });
+    renderPage();
+    await screen.findByText('Diciembre 2026 · 24/12/2026');
+
+    fireEvent.click(rowButton('Mis recibos de alquiler', 'Diciembre 2026 · 24/12/2026'));
+
+    expect((await screen.findByRole('alert')).textContent).toBe('No se pudo abrir el recibo.');
+    expect(viewer().querySelectorAll('canvas')).toHaveLength(0);
+    expect(getDocument).not.toHaveBeenCalled();
+    expect(localStorage.getItem(TOKEN_KEY)).toBe('tok');
+  });
+
+  it('a 401 while opening a receipt drops the token and shows the no-session view', async () => {
+    signIn();
+    mockApi({ [PERFIL_ROUTE]: ok(PERFIL_CONFIRMADO), [CARGAS_ROUTE]: ok(cargas()), [RECIBO_ROUTE]: fail('Unauthorized', 401) });
+    renderPage();
+    await screen.findByText('Diciembre 2026 · 24/12/2026');
+
+    fireEvent.click(rowButton('Mis recibos de alquiler', 'Diciembre 2026 · 24/12/2026'));
+
+    await waitFor(() => expect(localStorage.getItem(TOKEN_KEY)).toBeNull());
+    expectNoSessionView();
+    expect(viewer()).toBeNull();
   });
 });
 
