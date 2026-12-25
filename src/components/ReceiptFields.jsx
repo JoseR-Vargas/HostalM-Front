@@ -44,20 +44,23 @@ export function ReceiptAmountField({ name, label, placeholder, errorMessage, has
  * `errors` is the list of invalid field names; `onChange(name, value)` receives the edits.
  * «Cliente» and «Propiedad» are comboboxes over `options` (see `useReceiptOptions`): typing stays free text, and
  * choosing a suggestion applies its `fill` (client, property and both emails, or only the property of a free unit)
- * through `onChange`. A tenant suggestion also fills `inquilinoId` (its stay, SPEC 19), and typing in «Cliente»
- * clears it: a client edited by hand is not tied to a stay. `options.error` is shown as a notice; the form keeps
+ * through `onChange`. A tenant suggestion also fills `inquilinoId` (its stay, SPEC 19). Typing in «Cliente» or
+ * «Propiedad», or picking a free unit, clears it: a receipt edited by hand is not tied to a stay. `options.error` is shown as a notice; the form keeps
  * working by hand.
  * The period is a Preline Advanced Select (month name) and the date a Preline Advanced Datepicker (`YYYY-MM-DD`);
  * both fall back to the native controls if their plugin cannot be loaded.
  */
 export function ReceiptIdentityFields({ values, errors, onChange, options = NO_OPTIONS }) {
   const handleChange = (event) => onChange(event.target.name, event.target.value);
-  const handleClienteChange = (event) => {
+  // Typing a client or a property by hand unties the receipt from the picked stay.
+  const handleManualChange = (event) => {
     handleChange(event);
     onChange('inquilinoId', '');
   };
   const applyFill = ({ fill }) => {
     for (const [name, value] of Object.entries(fill)) onChange(name, value);
+    // A free unit fills only the property: it is not a tenant's receipt.
+    if (!('inquilinoId' in fill)) onChange('inquilinoId', '');
   };
 
   const combobox = (name, label, errorMessage, placeholder, comboboxOptions) => (
@@ -67,7 +70,7 @@ export function ReceiptIdentityFields({ values, errors, onChange, options = NO_O
       label={label}
       placeholder={placeholder}
       value={values[name]}
-      onChange={name === 'cliente' ? handleClienteChange : handleChange}
+      onChange={handleManualChange}
       options={comboboxOptions}
       onSelect={applyFill}
       error={errors.includes(name)}
@@ -123,10 +126,14 @@ export function ReceiptIdentityFields({ values, errors, onChange, options = NO_O
 
 /**
  * Optional recipient emails (at most two) shared by both receipt forms. When at least one is
- * filled, the generated PDF is also emailed to them.
+ * filled, the generated PDF is also emailed to them. Editing one clears `inquilinoId`.
  */
 export function ReceiptEmailFields({ values, errors, onChange }) {
-  const handleChange = (event) => onChange(event.target.name, event.target.value);
+  // An address typed by hand unties the receipt from the picked stay (SPEC 19): it may go to someone else.
+  const handleChange = (event) => {
+    onChange(event.target.name, event.target.value);
+    onChange('inquilinoId', '');
+  };
 
   const field = (name, label) => (
     <Field

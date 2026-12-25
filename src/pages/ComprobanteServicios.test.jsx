@@ -380,13 +380,13 @@ describe('ComprobanteServicios tenant comboboxes', () => {
     const SEND_URL = 'http://localhost:3000/api/comprobantes/enviar';
     const ok = () =>
       new Response(JSON.stringify({ success: true, data: { id: 'email-1', guardado: true } }), { status: 201 });
-    const completeAndSend = async (container) => {
+    const completeAndSend = async (container, destino = 'jen@example.com') => {
       for (const [id, amount] of Object.entries({ periodo: 'Octubre', fechaRecibo: '2026-10-19', ...{ montoAgua: '5.000', montoLuz: '8.000,50' } })) {
         type(container, id, amount);
       }
       generate(container);
       await waitFor(() => expect(container.querySelector('#receiptEmailStatus')?.textContent).toBe(
-        'Comprobante enviado a jen@example.com',
+        `Comprobante enviado a ${destino}`,
       ));
       const calls = fetch.mock.calls.filter(([url]) => url === SEND_URL);
       expect(calls).toHaveLength(1);
@@ -424,6 +424,40 @@ describe('ComprobanteServicios tenant comboboxes', () => {
       expect(body.has('inquilinoId')).toBe(false);
       expect(body.get('cliente')).toBe('Jennifer M.');
     });
+
+    it('sends no `inquilinoId` when «Propiedad» is edited by hand after picking the tenant', async () => {
+      const { container } = renderPage();
+      pick(container, 'cliente', 'jen', 'Jennifer Martínez · DNI 12.345.678');
+      type(container, 'propiedad', 'Otra dirección 123');
+
+      const body = await completeAndSend(container);
+      expect(body.has('inquilinoId')).toBe(false);
+      expect(body.get('cliente')).toBe('Jennifer Martínez');
+    });
+
+    it('sends no `inquilinoId` when a free property is picked after the tenant', async () => {
+      const { container } = renderPage();
+      pick(container, 'cliente', 'jen', 'Jennifer Martínez · DNI 12.345.678');
+      pick(container, 'propiedad', '2a', 'Humberto Primo 3070 Apartamento 2A');
+
+      const body = await completeAndSend(container);
+      expect(body.has('inquilinoId')).toBe(false);
+    });
+
+    it.each([['email1'], ['email2']])(
+      'sends no `inquilinoId` when %s is edited by hand after picking the tenant',
+      async (campo) => {
+        const { container } = renderPage();
+        pick(container, 'cliente', 'jen', 'Jennifer Martínez · DNI 12.345.678');
+        type(container, campo, 'pedro@example.com');
+
+        const body = await completeAndSend(
+          container,
+          campo === 'email1' ? 'pedro@example.com' : 'jen@example.com, pedro@example.com',
+        );
+        expect(body.has('inquilinoId')).toBe(false);
+      },
+    );
 
     it('sends `inquilinoId` again when the tenant is picked again after a manual edit', async () => {
       const { container } = renderPage();
