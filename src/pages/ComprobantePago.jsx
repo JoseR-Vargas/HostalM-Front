@@ -31,6 +31,8 @@ export default function ComprobantePago() {
     fecha: getDefaultReceiptDate(),
     email1: '',
     email2: '',
+    // Stay of the tenant picked from the search (SPEC 19); cleared when «Cliente» is edited by hand.
+    inquilinoId: '',
     monto: '',
   }));
   const [errors, setErrors] = useState([]);
@@ -59,6 +61,7 @@ export default function ComprobantePago() {
       destinatarios,
       cliente: values.cliente.trim(),
       periodo: values.periodo,
+      inquilinoId: values.inquilinoId,
     });
   };
 

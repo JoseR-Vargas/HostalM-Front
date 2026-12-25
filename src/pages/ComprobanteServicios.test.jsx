@@ -4,8 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { AuthProvider } from '../auth/AuthContext';
 import { downloadPdf } from '../lib/pdf';
 import { getDefaultReceiptDate } from '../lib/receipts';
-import { buildReceiptOptions } from '../lib/inquilinos';
-import { RECEIPT_OPTIONS_ERROR, useReceiptOptions } from '../lib/useReceiptOptions';
+import { RECEIPT_OPTIONS_ERROR, buildReceiptOptionsWithStay, useReceiptOptions } from '../lib/useReceiptOptions';
 import ComprobanteServicios from './ComprobanteServicios';
 
 // The bell polls the same endpoints these tests mock; it has its own tests (NotificationBell.test.jsx).
@@ -227,6 +226,8 @@ describe('ComprobanteServicios recipient emails', () => {
     expect(init.body.getAll('destinatarios')).toEqual(['ana@example.com', 'luis@example.com']);
     expect(init.body.get('file').name).toBe('Comprobante_Servicios_Jennifer_Martínez_Octubre.pdf');
     expect(await init.body.get('file').text()).toBe('%PDF-1.4');
+    // A client typed by hand is not tied to a stay: the receipt is only emailed (SPEC 19).
+    expect(init.body.has('inquilinoId')).toBe(false);
     expect(banner(container).dataset.tone).toBe('success');
   });
 
@@ -323,7 +324,7 @@ describe('ComprobanteServicios tenant comboboxes', () => {
     fireEvent.mouseDown(option);
   };
 
-  beforeEach(() => useReceiptOptions.mockReturnValue({ ...buildReceiptOptions(SEDES), error: '' }));
+  beforeEach(() => useReceiptOptions.mockReturnValue({ ...buildReceiptOptionsWithStay(SEDES), error: '' }));
 
   it('filters current tenants by name or DNI and fills client, property and both emails', () => {
     const { container } = renderPage();
@@ -373,5 +374,65 @@ describe('ComprobanteServicios tenant comboboxes', () => {
     type(container, 'cliente', 'Jennifer Martínez');
     expect(value(container, 'cliente')).toBe('Jennifer Martínez');
     expect(document.querySelector('[role="listbox"]')).toBeNull();
+  });
+
+  describe('the stay of the picked tenant (SPEC 19)', () => {
+    const SEND_URL = 'http://localhost:3000/api/comprobantes/enviar';
+    const ok = () =>
+      new Response(JSON.stringify({ success: true, data: { id: 'email-1', guardado: true } }), { status: 201 });
+    const completeAndSend = async (container) => {
+      for (const [id, amount] of Object.entries({ periodo: 'Octubre', fechaRecibo: '2026-10-19', ...{ montoAgua: '5.000', montoLuz: '8.000,50' } })) {
+        type(container, id, amount);
+      }
+      generate(container);
+      await waitFor(() => expect(container.querySelector('#receiptEmailStatus')?.textContent).toBe(
+        'Comprobante enviado a jen@example.com',
+      ));
+      const calls = fetch.mock.calls.filter(([url]) => url === SEND_URL);
+      expect(calls).toHaveLength(1);
+      return calls[0][1].body;
+    };
+
+    beforeEach(() => {
+      downloadPdf.mockResolvedValue(new Blob(['%PDF-1.4'], { type: 'application/pdf' }));
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(ok());
+    });
+
+    it('sends `inquilinoId` when the client is picked from the search', async () => {
+      const { container } = renderPage();
+      pick(container, 'cliente', 'jen', 'Jennifer Martínez · DNI 12.345.678');
+
+      const body = await completeAndSend(container);
+      expect(body.getAll('inquilinoId')).toEqual(['i1']);
+      expect(body.get('cliente')).toBe('Jennifer Martínez');
+    });
+
+    it('sends `inquilinoId` when an occupied property is picked from the search', async () => {
+      const { container } = renderPage();
+      pick(container, 'propiedad', 'habitacion 4', 'Humberto Primo 3070 Habitación 4');
+
+      const body = await completeAndSend(container);
+      expect(body.getAll('inquilinoId')).toEqual(['i1']);
+    });
+
+    it('sends no `inquilinoId` when «Cliente» is edited by hand after picking it', async () => {
+      const { container } = renderPage();
+      pick(container, 'cliente', 'jen', 'Jennifer Martínez · DNI 12.345.678');
+      type(container, 'cliente', 'Jennifer M.');
+
+      const body = await completeAndSend(container);
+      expect(body.has('inquilinoId')).toBe(false);
+      expect(body.get('cliente')).toBe('Jennifer M.');
+    });
+
+    it('sends `inquilinoId` again when the tenant is picked again after a manual edit', async () => {
+      const { container } = renderPage();
+      pick(container, 'cliente', 'jen', 'Jennifer Martínez · DNI 12.345.678');
+      type(container, 'cliente', 'Otra Persona');
+      pick(container, 'cliente', 'jen', 'Jennifer Martínez · DNI 12.345.678');
+
+      const body = await completeAndSend(container);
+      expect(body.getAll('inquilinoId')).toEqual(['i1']);
+    });
   });
 });

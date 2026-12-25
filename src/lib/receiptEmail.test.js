@@ -40,6 +40,23 @@ describe('sendReceiptEmail', () => {
     expect(file.name).toBe('Comprobante_Ana_Marzo.pdf');
     expect(file.type).toBe('application/pdf');
     expect(await file.text()).toBe('%PDF-1.4');
+    expect(body.has('inquilinoId')).toBe(false);
+  });
+
+  it('adds the stay id as `inquilinoId` when the client was picked from the search (SPEC 19)', async () => {
+    const fetch = mockFetch(new Response(JSON.stringify({ success: true, data: { id: 'email-1', guardado: true } }), { status: 201 }));
+
+    await sendReceiptEmail({ ...PAYLOAD, inquilinoId: 'i1' });
+
+    expect(fetch.mock.calls[0][1].body.getAll('inquilinoId')).toEqual(['i1']);
+  });
+
+  it('sends no `inquilinoId` when it is empty', async () => {
+    const fetch = mockFetch(new Response(JSON.stringify({ success: true, data: { id: 'email-1' } }), { status: 201 }));
+
+    await sendReceiptEmail({ ...PAYLOAD, inquilinoId: '' });
+
+    expect(fetch.mock.calls[0][1].body.has('inquilinoId')).toBe(false);
   });
 
   it('rejects with the server message when the response is not ok', async () => {

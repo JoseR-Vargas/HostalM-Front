@@ -31,6 +31,8 @@ export default function ComprobanteServicios() {
     fecha: getDefaultReceiptDate(),
     email1: '',
     email2: '',
+    // Stay of the tenant picked from the search (SPEC 19); cleared when «Cliente» is edited by hand.
+    inquilinoId: '',
     montoAgua: '',
     montoLuz: '',
   }));
@@ -60,6 +62,7 @@ export default function ComprobanteServicios() {
       destinatarios,
       cliente: values.cliente.trim(),
       periodo: values.periodo,
+      inquilinoId: values.inquilinoId,
     });
   };
 
