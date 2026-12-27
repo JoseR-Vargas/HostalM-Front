@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { AuthProvider } from '../auth/AuthContext';
 import AdminHeader from './AdminHeader';
 import Footer from './Footer';
@@ -9,7 +9,7 @@ import PublicHeader from './PublicHeader';
 import { ADMIN_LINKS, HOME_LINKS } from './navLinks';
 
 // The bell polls the same endpoints these tests mock; it has its own tests (NotificationBell.test.jsx).
-vi.mock('./NotificationBell', () => ({ default: () => null }));
+vi.mock('./NotificationBell', () => ({ default: () => <div data-testid="notification-bell" /> }));
 
 const wrap = (ui, path = '/admin/dashboard') =>
   render(
@@ -77,6 +77,133 @@ describe('AdminHeader', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar Sesión' }));
     expect(sessionStorage.getItem('mayelewoo_admin_token')).toBeNull();
     expect(screen.getByText('login page')).toBeTruthy();
+  });
+});
+
+describe('Header mobile nav (SPEC 21)', () => {
+  const toggle = () => screen.getByRole('button', { name: /^(Abrir|Cerrar) menú$/ });
+  const panel = (container) => container.querySelector('#siteNavPanel');
+  const isOpen = (container) => !panel(container).className.split(' ').includes('tablet:hidden');
+
+  /** Navigates somewhere else without touching the menu (like a notification link would). */
+  function GoElsewhere() {
+    const navigate = useNavigate();
+    return (
+      <button type="button" onClick={() => navigate('/admin/sedes')}>
+        ir a sedes
+      </button>
+    );
+  }
+
+  it('the toggle controls the panel and switches its name and aria-expanded', () => {
+    const { container } = wrap(<PublicHeader links={HOME_LINKS} />, '/');
+    const button = screen.getByRole('button', { name: 'Abrir menú' });
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(button.getAttribute('aria-controls')).toBe('siteNavPanel');
+    expect(panel(container)).not.toBeNull();
+    expect(isOpen(container)).toBe(false);
+
+    fireEvent.click(button);
+    expect(screen.getByRole('button', { name: 'Cerrar menú' })).toBe(button);
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(isOpen(container)).toBe(true);
+    const links = [...panel(container).querySelectorAll('a.nav-link')].map((a) => a.textContent);
+    expect(links).toEqual(['Inicio', 'Inquilino']);
+
+    fireEvent.click(button);
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(button.getAttribute('aria-label')).toBe('Abrir menú');
+    expect(isOpen(container)).toBe(false);
+  });
+
+  it('choosing a link closes the panel', () => {
+    const { container } = wrap(<AdminHeader />);
+    fireEvent.click(toggle());
+    fireEvent.click(screen.getByRole('link', { name: 'Sedes' }));
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
+    expect(isOpen(container)).toBe(false);
+  });
+
+  it('a route change closes the panel', () => {
+    const { container } = wrap(
+      <>
+        <AdminHeader />
+        <GoElsewhere />
+      </>,
+    );
+    fireEvent.click(toggle());
+    expect(isOpen(container)).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'ir a sedes' }));
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
+    expect(isOpen(container)).toBe(false);
+  });
+
+  it('Escape closes the panel and returns the focus to the toggle', () => {
+    const { container } = wrap(<AdminHeader />);
+    fireEvent.click(toggle());
+    screen.getByRole('link', { name: 'Medidor' }).focus();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(isOpen(container)).toBe(false);
+    expect(document.activeElement).toBe(toggle());
+
+    // Escape with the panel closed does nothing.
+    screen.getByRole('link', { name: 'Medidor' }).focus();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Medidor' }));
+  });
+
+  it('growing the viewport beyond 768px closes the panel', () => {
+    const listeners = new Set();
+    const mql = {
+      matches: true,
+      media: '(max-width: 768px)',
+      addEventListener: (_type, fn) => listeners.add(fn),
+      removeEventListener: (_type, fn) => listeners.delete(fn),
+    };
+    const original = window.matchMedia;
+    window.matchMedia = vi.fn(() => mql);
+    try {
+      const { container } = wrap(<AdminHeader />);
+      fireEvent.click(toggle());
+      expect(isOpen(container)).toBe(true);
+      expect(window.matchMedia).toHaveBeenCalledWith('(max-width: 768px)');
+      act(() => listeners.forEach((fn) => fn({ matches: false })));
+      expect(isOpen(container)).toBe(false);
+      expect(toggle().getAttribute('aria-expanded')).toBe('false');
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+
+  it('admin: the bell stays outside the panel and the logout is the last item inside it', () => {
+    const { container } = wrap(<AdminHeader />);
+    const menu = panel(container);
+    expect(menu.contains(screen.getByTestId('notification-bell'))).toBe(false);
+    expect(container.querySelector('header.header').contains(screen.getByTestId('notification-bell'))).toBe(true);
+    const logout = screen.getByRole('button', { name: 'Cerrar Sesión' });
+    expect(menu.contains(logout)).toBe(true);
+    const focusables = [...menu.querySelectorAll('a, button')];
+    expect(focusables.map((el) => el.textContent)).toEqual([...ADMIN_LINKS.map((l) => l.label), 'Cerrar Sesión']);
+    expect(menu.contains(toggle())).toBe(false);
+  });
+
+  it('desktop order is unchanged: links, then the bell, then the logout', () => {
+    const { container } = wrap(<AdminHeader />);
+    const bell = screen.getByTestId('notification-bell');
+    const logout = screen.getByRole('button', { name: 'Cerrar Sesión' });
+    const order = (el) => [...el.closest('nav.nav-menu > *').classList].find((c) => /^order-/.test(c)) ?? 'order-0';
+    const links = [...container.querySelectorAll('nav.nav-menu a.nav-link')];
+    expect(links.map((a) => a.textContent)).toEqual(ADMIN_LINKS.map((l) => l.label));
+    // The panel is `display: contents` on desktop, so its items share the flex row with the bell.
+    expect(panel(container).className.split(' ')).toContain('contents');
+    expect(order(bell)).toBe('order-1');
+    expect([...logout.parentElement.classList]).toContain('order-2');
+  });
+
+  it('the logo-only header has no toggle and no panel', () => {
+    const { container } = wrap(<PublicHeader logoOnly />, '/');
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(panel(container)).toBeNull();
   });
 });
 
