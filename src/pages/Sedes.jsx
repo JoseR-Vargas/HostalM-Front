@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import ActionMenu from '../components/ActionMenu';
 import AdminHeader from '../components/AdminHeader';
 import BorrarInquilinoModal from '../components/BorrarInquilinoModal';
 import Footer from '../components/Footer';
 import Modal, { ModalTitle } from '../components/Modal';
+import SelectField from '../components/SelectField';
 import { Banner, Button, Field, PageSection, Spinner } from '../components/ui';
 import { useAuth } from '../auth/useAuth';
 import {
@@ -74,14 +76,31 @@ const inquilinoForm = (inquilino) => ({
   fechaEntrada: fechaInput(inquilino.fechaEntrada),
 });
 
-function ToggleButton({ activa, label, onClick }) {
+/** `ActionMenu` item that deactivates or reactivates a sede or unit: destructive, so last and in the danger tone. */
+const toggleItem = (activa, label, onSelect, separated) => {
   const action = activa ? 'Desactivar' : 'Reactivar';
-  return (
-    <Button type="button" variant="secondary" size="sm" aria-label={`${action} ${label}`} onClick={onClick}>
-      {action}
-    </Button>
-  );
-}
+  return { label: action, ariaLabel: `${action} ${label}`, onSelect, tone: 'danger', separated };
+};
+
+/** One select per unit type in each sede card (SPEC 23). */
+const TIPO_GROUPS = [
+  { tipo: 'habitacion', plural: 'Habitaciones', placeholder: 'Elegí una habitación', empty: 'Sin habitaciones' },
+  { tipo: 'apartamento', plural: 'Apartamentos', placeholder: 'Elegí un apartamento', empty: 'Sin apartamentos' },
+];
+
+/** e.g. `Habitaciones · 8 (1 ocupada)`. */
+const groupLabel = ({ plural }, unidades) => {
+  const ocupadas = unidades.filter((unidad) => unidad.inquilino).length;
+  return `${plural} · ${unidades.length} (${ocupadas} ${ocupadas === 1 ? 'ocupada' : 'ocupadas'})`;
+};
+
+/** e.g. `Habitación 1 · Ana Miranda`, `Habitación 2 · Disponible`, `Habitación 9 · Inactiva`. */
+const unidadOption = (unidad) => {
+  let estado = 'Disponible';
+  if (unidad.inquilino) estado = inquilinoLabel(unidad.inquilino);
+  else if (!unidad.activa) estado = 'Inactiva';
+  return { value: unidad._id, label: `${unidadLabel(unidad)} · ${estado}` };
+};
 
 export default function Sedes() {
   const { token } = useAuth();
@@ -100,6 +119,9 @@ export default function Sedes() {
   // «Borrar» (SPEC 06) has its own confirmation modal.
   const [borrando, setBorrando] = useState(null);
   const [notice, setNotice] = useState('');
+  // Unit picked in each sede card: { [sedeId]: unidadId }. One at a time per sede; no key = none (SPEC 23).
+  const [selected, setSelected] = useState({});
+  const elegir = (sedeId, unidadId) => setSelected((prev) => ({ ...prev, [sedeId]: unidadId }));
 
   const load = useCallback(async () => {
     try {
@@ -156,7 +178,10 @@ export default function Sedes() {
     try {
       if (modal.kind === 'sede' && modal.mode === 'create') await createSede(token, payload);
       if (modal.kind === 'sede' && modal.mode === 'edit') await updateSede(token, modal.id, payload);
-      if (modal.kind === 'unidad' && modal.mode === 'create') await createUnidad(token, modal.sedeId, payload);
+      if (modal.kind === 'unidad' && modal.mode === 'create') {
+        const unidad = await createUnidad(token, modal.sedeId, payload);
+        if (unidad?._id) elegir(modal.sedeId, unidad._id);
+      }
       if (modal.kind === 'unidad' && modal.mode === 'edit') await updateUnidad(token, modal.id, payload);
       if (modal.kind === 'inquilino' && modal.mode === 'create') await createInquilino(token, modal.id, payload);
       if (modal.kind === 'inquilino' && modal.mode === 'edit') await updateInquilino(token, modal.id, payload);
@@ -175,9 +200,60 @@ export default function Sedes() {
     try {
       await update(token, id, { activa: !activa });
       await load();
+      return true;
     } catch (error) {
       setActionError(error.message);
+      return false;
     }
+  };
+
+  /** Items of the ⋯ menu of the picked unit, under the same conditions as the old row buttons. */
+  const unidadItems = (sede, unidad) => {
+    const label = unidadLabel(unidad);
+    const { inquilino } = unidad;
+    const items = [];
+    if (inquilino) {
+      items.push(
+        {
+          label: 'Editar inquilino',
+          ariaLabel: `Editar inquilino de ${label}`,
+          onSelect: () => openModal({ kind: 'inquilino', mode: 'edit', id: inquilino._id }, inquilinoForm(inquilino)),
+        },
+        {
+          label: 'Liberar',
+          ariaLabel: `Liberar ${label}`,
+          onSelect: () => openModal({ kind: 'liberar', mode: 'create', id: inquilino._id, inquilino }),
+        },
+      );
+    } else if (sede.activa && unidad.activa) {
+      items.push({
+        label: 'Cargar inquilino',
+        ariaLabel: `Cargar inquilino en ${label}`,
+        onSelect: () => openModal({ kind: 'inquilino', mode: 'create', id: unidad._id }),
+      });
+    }
+    items.push({
+      label: 'Editar',
+      ariaLabel: `Editar ${label}`,
+      onSelect: () =>
+        openModal({ kind: 'unidad', mode: 'edit', id: unidad._id }, { tipo: unidad.tipo, identificador: unidad.identificador }),
+    });
+    if (inquilino) {
+      items.push({
+        label: 'Borrar inquilino',
+        ariaLabel: `Borrar inquilino de ${label}`,
+        onSelect: () => openBorrar(inquilino),
+        tone: 'danger',
+        separated: true,
+      });
+    }
+    const toggleUnidad = async () => {
+      const ok = await toggle(updateUnidad, unidad._id, unidad.activa);
+      // A unit deactivated while inactive ones are hidden leaves the sede without a pick, also once they are shown.
+      if (ok && unidad.activa && !showInactive) elegir(sede._id, '');
+    };
+    items.push(toggleItem(unidad.activa, label, toggleUnidad, !inquilino));
+    return items;
   };
 
   const modalKey = modal ? `${modal.kind}:${modal.mode}` : 'sede:create';
@@ -221,137 +297,90 @@ export default function Sedes() {
           )}
           {status === 'loaded' && shown.length === 0 && <p className="text-center text-muted">No hay sedes para mostrar</p>}
 
-          {shown.map((sede) => (
-            <article key={sede._id} data-testid="sede-card" className={CARD}>
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h4 className="text-[1.3rem] font-semibold text-secondary">{sede.nombre}</h4>
-                    {sede.principal && <span className={BADGE_PRINCIPAL}>Principal</span>}
-                    {!sede.activa && <span className={BADGE_INACTIVA}>Inactiva</span>}
+          {shown.map((sede) => {
+            const elegida = sede.unidades.find((unidad) => unidad._id === selected[sede._id]);
+            return (
+              <article key={sede._id} data-testid="sede-card" className={CARD}>
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h4 className="text-[1.3rem] font-semibold text-secondary">{sede.nombre}</h4>
+                      {sede.principal && <span className={BADGE_PRINCIPAL}>Principal</span>}
+                      {!sede.activa && <span className={BADGE_INACTIVA}>Inactiva</span>}
+                    </div>
+                    <p className="mt-1 text-muted">{sede.direccion}</p>
                   </div>
-                  <p className="mt-1 text-muted">{sede.direccion}</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {sede.activa && (
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        aria-label={`Nueva unidad en ${sede.nombre}`}
+                        onClick={() => openModal({ kind: 'unidad', mode: 'create', sedeId: sede._id })}
+                      >
+                        Nueva unidad
+                      </Button>
+                    )}
+                    <ActionMenu
+                      label={`Acciones de ${sede.nombre}`}
+                      items={[
+                        {
+                          label: 'Editar',
+                          ariaLabel: `Editar ${sede.nombre}`,
+                          onSelect: () =>
+                            openModal(
+                              { kind: 'sede', mode: 'edit', id: sede._id },
+                              { nombre: sede.nombre, direccion: sede.direccion },
+                            ),
+                        },
+                        toggleItem(sede.activa, sede.nombre, () => toggle(updateSede, sede._id, sede.activa), true),
+                      ]}
+                    />
+                  </div>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    aria-label={`Editar ${sede.nombre}`}
-                    onClick={() =>
-                      openModal(
-                        { kind: 'sede', mode: 'edit', id: sede._id },
-                        { nombre: sede.nombre, direccion: sede.direccion },
-                      )
-                    }
-                  >
-                    Editar
-                  </Button>
-                  <ToggleButton activa={sede.activa} label={sede.nombre} onClick={() => toggle(updateSede, sede._id, sede.activa)} />
-                  {sede.activa && (
-                    <Button
-                      type="button"
-                      variant="primary"
-                      size="sm"
-                      aria-label={`Nueva unidad en ${sede.nombre}`}
-                      onClick={() => openModal({ kind: 'unidad', mode: 'create', sedeId: sede._id })}
-                    >
-                      Nueva unidad
-                    </Button>
-                  )}
-                </div>
-              </div>
 
-              {sede.unidades.length === 0 ? (
-                <p className="mt-4 text-muted">Todavía no hay unidades</p>
-              ) : (
-                <ul className="mt-4 divide-y divide-border">
-                  {sede.unidades.map((unidad) => {
-                    const label = unidadLabel(unidad);
-                    const { inquilino } = unidad;
+                <div className="mt-4 grid grid-cols-2 gap-4 tablet:grid-cols-1">
+                  {TIPO_GROUPS.map((group) => {
+                    const unidades = sede.unidades.filter((unidad) => unidad.tipo === group.tipo);
+                    const empty = unidades.length === 0;
                     return (
-                      <li key={unidad._id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                        <span className="flex flex-col">
-                          <span className="flex items-center gap-2 text-foreground">
-                            {label}
-                            {!unidad.activa && <span className={BADGE_INACTIVA}>Inactiva</span>}
-                          </span>
-                          <span className="text-sm text-muted">
-                            {inquilino ? `${inquilinoLabel(inquilino)} · DNI ${inquilino.dni}` : 'Disponible'}
-                          </span>
-                        </span>
-                        <span className="flex flex-wrap gap-2">
-                          {inquilino && (
-                            <>
-                              <Button
-                                type="button"
-                                variant="secondary"
-                                size="sm"
-                                aria-label={`Editar inquilino de ${label}`}
-                                onClick={() =>
-                                  openModal({ kind: 'inquilino', mode: 'edit', id: inquilino._id }, inquilinoForm(inquilino))
-                                }
-                              >
-                                Editar inquilino
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="secondary"
-                                size="sm"
-                                aria-label={`Liberar ${label}`}
-                                onClick={() => openModal({ kind: 'liberar', mode: 'create', id: inquilino._id, inquilino })}
-                              >
-                                Liberar
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="secondary"
-                                size="sm"
-                                aria-label={`Borrar inquilino de ${label}`}
-                                onClick={() => openBorrar(inquilino)}
-                              >
-                                Borrar
-                              </Button>
-                            </>
-                          )}
-                          {!inquilino && sede.activa && unidad.activa && (
-                            <Button
-                              type="button"
-                              variant="primary"
-                              size="sm"
-                              aria-label={`Cargar inquilino en ${label}`}
-                              onClick={() => openModal({ kind: 'inquilino', mode: 'create', id: unidad._id })}
-                            >
-                              Cargar inquilino
-                            </Button>
-                          )}
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            aria-label={`Editar ${label}`}
-                            onClick={() =>
-                              openModal(
-                                { kind: 'unidad', mode: 'edit', id: unidad._id },
-                                { tipo: unidad.tipo, identificador: unidad.identificador },
-                              )
-                            }
-                          >
-                            Editar
-                          </Button>
-                          <ToggleButton
-                            activa={unidad.activa}
-                            label={label}
-                            onClick={() => toggle(updateUnidad, unidad._id, unidad.activa)}
-                          />
-                        </span>
-                      </li>
+                      <SelectField
+                        key={group.tipo}
+                        id={`unidades-${sede._id}-${group.tipo}`}
+                        label={groupLabel(group, unidades)}
+                        value={elegida?.tipo === group.tipo ? elegida._id : ''}
+                        options={unidades.map(unidadOption)}
+                        placeholder={empty ? group.empty : group.placeholder}
+                        disabled={empty}
+                        className="mb-0!"
+                        onChange={(event) => elegir(sede._id, event.target.value)}
+                      />
                     );
                   })}
-                </ul>
-              )}
-            </article>
-          ))}
+                </div>
+
+                {elegida && (
+                  <ul className="mt-4 divide-y divide-border">
+                    <li data-testid="unidad-elegida" className="flex flex-wrap items-center justify-between gap-2 py-2">
+                      <span className="flex flex-col">
+                        <span className="flex items-center gap-2 text-foreground">
+                          {unidadLabel(elegida)}
+                          {!elegida.activa && <span className={BADGE_INACTIVA}>Inactiva</span>}
+                        </span>
+                        <span className="text-sm text-muted">
+                          {elegida.inquilino
+                            ? `${inquilinoLabel(elegida.inquilino)} · DNI ${elegida.inquilino.dni}`
+                            : 'Disponible'}
+                        </span>
+                      </span>
+                      <ActionMenu label={`Acciones de ${unidadLabel(elegida)}`} items={unidadItems(sede, elegida)} />
+                    </li>
+                  </ul>
+                )}
+              </article>
+            );
+          })}
         </div>
       </PageSection>
 

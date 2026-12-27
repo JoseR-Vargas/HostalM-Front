@@ -1,7 +1,10 @@
 import { installAdminApi } from './support/admin-api.js';
 import { expect, FAKE_TOKEN, test } from './support/fixtures.js';
+import { act, pickedUnit, pickUnit, unitToggle } from './support/unit-picker.js';
 
 const PAGE = '/admin/sedes';
+// «Habitación 4» of `installAdminApi`, occupied by Jennifer Martínez.
+const UNIT_HAB_4 = 'u1';
 
 /** Small stateful stand-in for the sedes API, so the list reflects every write. */
 function installSedesApi(mock) {
@@ -40,7 +43,7 @@ test.describe('sedes', () => {
     const principal = page.getByTestId('sede-card').filter({ hasText: 'Hostal Mayelewoo' });
     await expect(principal.getByText('Principal')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Editar Hostal Mayelewoo' }).click();
+    await act(page, 'Acciones de Hostal Mayelewoo', 'Editar Hostal Mayelewoo');
     await page.locator('#sedeDireccion').fill('Humberto Primo 3070');
     await page.getByRole('button', { name: 'Guardar' }).click();
     await expect(principal.getByText('Humberto Primo 3070')).toBeVisible();
@@ -51,12 +54,19 @@ test.describe('sedes', () => {
     await page.getByRole('button', { name: 'Guardar' }).click();
     const centro = page.getByTestId('sede-card').filter({ hasText: 'Apart Centro' });
     await expect(centro).toBeVisible();
+    // A sede without units keeps both selects, disabled (SPEC 23).
+    await expect(unitToggle(page, 's2', 'habitacion')).toHaveText('Sin habitaciones');
+    await expect(unitToggle(page, 's2', 'habitacion')).toBeDisabled();
+    await expect(unitToggle(page, 's2', 'apartamento')).toBeDisabled();
 
     await page.getByRole('button', { name: 'Nueva unidad en Apart Centro' }).click();
     await page.locator('#unidadTipo').selectOption('apartamento');
     await page.locator('#unidadIdentificador').fill('2A');
     await page.getByRole('button', { name: 'Guardar' }).click();
-    await expect(centro.getByText('Apartamento 2A')).toBeVisible();
+    // The new unit is left picked.
+    await expect(centro.getByTestId('unidad-elegida')).toContainText('Apartamento 2A');
+    await expect(unitToggle(page, 's2', 'apartamento')).toHaveText('Apartamento 2A · Disponible');
+    await expect(unitToggle(page, 's2', 'apartamento')).toBeEnabled();
 
     const writes = mock.requests.filter((r) => r.method !== 'GET' && r.path.startsWith('/api/sedes'));
     expect(writes.map((r) => [r.method, r.path, r.json])).toEqual([
@@ -88,22 +98,24 @@ test.describe('sedes', () => {
     installAdminApi(mock);
     await signIn();
     await page.goto(PAGE);
-    const unidad = page.locator('li').filter({ hasText: 'Habitación 4' });
+    const unidad = pickedUnit(page);
     const borrar = page.locator('#borrarInquilinoModal');
+    await pickUnit(page, UNIT_HAB_4);
     await expect(unidad).toContainText('Jennifer Martínez · DNI 12.345.678');
 
-    await unidad.getByRole('button', { name: 'Borrar inquilino de Habitación 4' }).click();
+    await act(page, 'Acciones de Habitación 4', 'Borrar inquilino de Habitación 4');
     await expect(borrar).toContainText('Jennifer Martínez (DNI 12.345.678)');
     await borrar.getByRole('button', { name: 'Cancelar' }).click();
     await expect(borrar).toBeHidden();
     await expect(unidad).toContainText('Jennifer Martínez');
     expect(mock.calls('DELETE', '/api/inquilinos/:id')).toHaveLength(0);
 
-    await unidad.getByRole('button', { name: 'Borrar inquilino de Habitación 4' }).click();
+    await act(page, 'Acciones de Habitación 4', 'Borrar inquilino de Habitación 4');
     await borrar.getByRole('button', { name: 'Borrar definitivamente' }).click();
     await expect(page.getByText('Inquilino borrado')).toBeVisible();
     await expect(unidad).toContainText('Disponible');
-    await expect(unidad.getByRole('button', { name: 'Cargar inquilino en Habitación 4' })).toBeVisible();
+    await page.getByRole('button', { name: 'Acciones de Habitación 4' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Cargar inquilino en Habitación 4' })).toBeVisible();
 
     const deletes = mock.calls('DELETE', '/api/inquilinos/:id');
     expect(deletes.map((r) => r.path)).toEqual(['/api/inquilinos/i1']);
@@ -118,10 +130,11 @@ test.describe('sedes', () => {
     });
     await signIn();
     await page.goto(PAGE);
-    const unidad = page.locator('li').filter({ hasText: 'Habitación 4' });
+    const unidad = pickedUnit(page);
     const borrar = page.locator('#borrarInquilinoModal');
 
-    await unidad.getByRole('button', { name: 'Borrar inquilino de Habitación 4' }).click();
+    await pickUnit(page, UNIT_HAB_4);
+    await act(page, 'Acciones de Habitación 4', 'Borrar inquilino de Habitación 4');
     await borrar.getByRole('button', { name: 'Borrar definitivamente' }).click();
 
     await expect(borrar.getByRole('alert')).toHaveText('La estadía ya terminó');

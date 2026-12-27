@@ -84,10 +84,11 @@ function destroyInstance(instance) {
 
 /**
  * Props: `id` (id of the `<select>`; `${id}Toggle` is the id of the plugin's button), `name` (defaults to `id`),
- * `label`, `value` (the selected option's value, `''` = none), `options` (list of strings, used as value and text),
- * `placeholder` (text of the empty option and of the closed toggle), `onChange({ target: { name, value } })`,
- * `error` / `errorMessage` / `groupId` as in `Field`.
+ * `label`, `value` (the selected option's value, `''` = none), `options` (list of strings, used as value and text,
+ * or of `{ value, label }`), `placeholder` (text of the empty option and of the closed toggle),
+ * `onChange({ target: { name, value } })`, `disabled`, `error` / `errorMessage` / `groupId` as in `Field`.
  * The `<select>` carries `data-ready="true"` once the plugin has taken over.
+ * The plugin copies the `<option>`s and `disabled` when it is built, so a change of either rebuilds it.
  */
 export default function SelectField({
   id,
@@ -97,11 +98,15 @@ export default function SelectField({
   options,
   placeholder,
   onChange,
+  disabled = false,
   error = false,
   errorMessage,
   groupId,
   className,
 }) {
+  const normalized = options.map((option) => (typeof option === 'string' ? { value: option, label: option } : option));
+  // Content key of what the plugin copies at build time: an equal list (new array, same items) keeps the instance.
+  const contentKey = JSON.stringify([disabled, normalized.map(({ value: v, label: l }) => [v, l])]);
   const selectRef = useRef(null);
   const instanceRef = useRef(null);
   const [ready, setReady] = useState(false);
@@ -164,6 +169,8 @@ export default function SelectField({
       instance.toggle.id = `${id}Toggle`;
       instance.toggle.setAttribute('aria-labelledby', `${id}Label ${id}Toggle`);
       instance.toggle.setAttribute('aria-haspopup', 'listbox');
+      // The plugin only styles a disabled <select> (`hs-select-disabled:`); its toggle would still open.
+      instance.toggle.disabled = element.disabled;
       setReady(true);
     }, keepNative).catch(keepNative);
 
@@ -173,7 +180,7 @@ export default function SelectField({
       element?.removeEventListener('change.hs.select', onPluginChange);
       if (instance) destroyInstance(instance);
     };
-  }, [id, pluginOptions, emit]);
+  }, [id, pluginOptions, emit, contentKey]);
 
   // React is the source of truth: mirror outside changes (form reset, defaults) into the plugin.
   useEffect(() => {
@@ -199,15 +206,16 @@ export default function SelectField({
           id={id}
           name={name}
           value={value}
+          disabled={disabled}
           onChange={(event) => emit(event.target.value)}
           data-hs-select={pluginOptions}
           data-ready={ready ? 'true' : 'false'}
           className={ready ? 'hidden' : cls(NATIVE_CLASSES, error && INPUT_ERROR)}
         >
           <option value="">{placeholder}</option>
-          {options.map((option) => (
-            <option key={option} value={option}>
-              {option}
+          {normalized.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
             </option>
           ))}
         </select>

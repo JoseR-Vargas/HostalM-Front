@@ -42,7 +42,7 @@ En `localhost` la app apunta al backend local `http://localhost:3000`.
 |---|---|
 | `src/app` | `App` y la tabla de rutas (`routes.jsx`) |
 | `src/pages` | Una página por ruta (`Home`, `Login`, `Vouchers`, `Dashboard`, ...) |
-| `src/components` | Primitivos de UI (`ui.jsx`), headers público/admin, `Footer`, `Modal`, tablas, `FileUpload` (selector de fotos de `/app/vouchers`, plugin Preline + Dropzone cargado bajo demanda), `SelectField` y `DatePickerField` (período y fecha de los comprobantes, plugins Preline Advanced Select / Datepicker cargados bajo demanda, con el control nativo como fallback), plantilla de comprobantes |
+| `src/components` | Primitivos de UI (`ui.jsx`), headers público/admin, `Footer`, `Modal`, tablas, `FileUpload` (selector de fotos de `/app/vouchers`, plugin Preline + Dropzone cargado bajo demanda), `SelectField` y `DatePickerField` (período y fecha de los comprobantes y unidades de `/admin/sedes`, plugins Preline Advanced Select / Datepicker cargados bajo demanda, con el control nativo como fallback), plantilla de comprobantes |
 | `src/lib` | Lógica sin UI: configuración de API, dinero, mediciones, validaciones, PDF |
 | `src/hooks` | Hooks compartidos: `useVolver` (vuelta después del login) y `useAdminImage` (fotos del panel con token) |
 | `src/auth` | Contexto de sesión, `ProtectedRoute`, login contra el backend y dónde se guarda el token (`tokenStorage.js`) |
@@ -72,7 +72,7 @@ Las páginas de inquilinos viven bajo `/app` y las del admin bajo `/admin`, para
 | `/admin/calcular-pago` | Calculadora de pago de electricidad | Admin |
 | `/admin/comprobante-pago` | Comprobante de alquiler (PDF, opcionalmente enviado por email) | Admin |
 | `/admin/comprobante-servicios` | Comprobante de servicios (PDF, opcionalmente enviado por email) | Admin |
-| `/admin/sedes` | Sedes, unidades e inquilinos: «Cargar inquilino» en las unidades libres; «Editar inquilino», «Liberar» y «Borrar» en las ocupadas | Admin |
+| `/admin/sedes` | Sedes, unidades e inquilinos. Cada sede tiene un select de habitaciones y otro de apartamentos; la unidad elegida muestra su menú ⋯: «Cargar inquilino» en las libres; «Editar inquilino», «Liberar» y «Borrar inquilino» en las ocupadas; «Editar» y «Desactivar» en todas (SPEC 23) | Admin |
 | `/admin/inquilinos` | Inquilinos vigentes con filtro «Todos» / «Pendientes» / «Confirmados»: «Agregar inquilino», «Editar» (incluidas la fecha de registro y el vencimiento del contrato), «Contrato» en cada fila (SPEC 17), «Asignar unidad» y «Descartar» a los pendientes, «Cargar medición», «Cargar voucher» y «Corregir lectura anterior» a los confirmados, «Resetear contraseña» a los que tienen cuenta, y «Borrar» en cada fila | Admin |
 
 - **URLs antiguas:** las rutas anteriores a la SPEC 04 (`/vouchers`, `/calculator-medidor`, `/login`, `/dashboard`, `/sedes`...), sus variantes `.html` y `/index.html` redirigen a la ruta nueva conservando `?query` y `#hash`. Los links que ya se mandaron a los inquilinos siguen funcionando: sin sesión pasan por `/app/login` y vuelven al formulario.
