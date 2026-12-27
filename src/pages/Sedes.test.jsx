@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AuthProvider } from '../auth/AuthContext';
 import Sedes from './Sedes';
@@ -107,6 +107,19 @@ const type = (container, id, value) => fireEvent.change(container.querySelector(
 const dialog = (container) => container.querySelector('#sedesModal');
 const unidadRow = (container, label) => within(cards(container)[0]).getByText(label).closest('li');
 const TODAY = new Date().toLocaleDateString('en-CA');
+/** Opens the ⋯ menu named `menu` and picks the item named `item` (SPEC 23). */
+const act = (menu, item) => {
+  fireEvent.click(screen.getByRole('button', { name: menu }));
+  fireEvent.click(screen.getByRole('menuitem', { name: item }));
+};
+/** Accessible names of the items of the ⋯ menu named `menu`, then closes it. */
+const menuItems = (menu) => {
+  fireEvent.click(screen.getByRole('button', { name: menu }));
+  const items = screen.getAllByRole('menuitem');
+  const names = items.map((item) => item.getAttribute('aria-label'));
+  fireEvent.keyDown(items[0], { key: 'Escape' });
+  return names;
+};
 
 beforeEach(() => sessionStorage.setItem('mayelewoo_admin_token', 'abc'));
 afterEach(() => {
@@ -205,7 +218,7 @@ describe('Sedes', () => {
     const { container, getByRole } = renderPage();
     await waitFor(() => expect(cards(container)).toHaveLength(1));
 
-    fireEvent.click(getByRole('button', { name: 'Editar Hostal Mayelewoo' }));
+    act('Acciones de Hostal Mayelewoo', 'Editar Hostal Mayelewoo');
     expect(container.querySelector('#sedeNombre').value).toBe('Hostal Mayelewoo');
     expect(container.querySelector('#sedeDireccion').value).toBe('Calle 1');
     type(container, 'sedeDireccion', 'Humberto Primo 3070');
@@ -222,16 +235,37 @@ describe('Sedes', () => {
     ]);
   });
 
+  it('the sede header shows «Nueva unidad» and an «Acciones de {sede}» menu with Editar and Desactivar last (SPEC 23)', async () => {
+    fakeApi();
+    const { container } = renderPage();
+    await waitFor(() => expect(cards(container)).toHaveLength(1));
+    const header = cardOf(container, 'Hostal Mayelewoo').firstElementChild;
+
+    expect(within(header).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Acciones de Hostal Mayelewoo',
+      'Nueva unidad en Hostal Mayelewoo',
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Acciones de Hostal Mayelewoo' }));
+    expect(screen.getAllByRole('menuitem').map((item) => item.getAttribute('aria-label'))).toEqual([
+      'Editar Hostal Mayelewoo',
+      'Desactivar Hostal Mayelewoo',
+    ]);
+    const desactivar = screen.getByRole('menuitem', { name: 'Desactivar Hostal Mayelewoo' });
+    expect(desactivar.className).toContain('text-ink!');
+    expect(desactivar.previousElementSibling?.getAttribute('role')).not.toBe('menuitem');
+  });
+
   it('deactivates and reactivates a sede without deleting it', async () => {
     const { requests } = fakeApi();
     const { container, getByRole } = renderPage();
     await waitFor(() => expect(cards(container)).toHaveLength(1));
     fireEvent.click(container.querySelector('#mostrarInactivas'));
 
-    fireEvent.click(getByRole('button', { name: 'Desactivar Hostal Mayelewoo' }));
-    await waitFor(() => expect(getByRole('button', { name: 'Reactivar Hostal Mayelewoo' })).toBeTruthy());
-    fireEvent.click(getByRole('button', { name: 'Reactivar Hostal Mayelewoo' }));
-    await waitFor(() => expect(getByRole('button', { name: 'Desactivar Hostal Mayelewoo' })).toBeTruthy());
+    act('Acciones de Hostal Mayelewoo', 'Desactivar Hostal Mayelewoo');
+    const header = () => cardOf(container, 'Hostal Mayelewoo').firstElementChild;
+    await waitFor(() => expect(within(header()).getByText('Inactiva')).toBeTruthy());
+    act('Acciones de Hostal Mayelewoo', 'Reactivar Hostal Mayelewoo');
+    await waitFor(() => expect(within(header()).queryByText('Inactiva')).toBeNull());
 
     expect(writes(requests).map(({ method, path, body }) => ({ method, path, body }))).toEqual([
       { method: 'PATCH', path: '/api/sedes/s1', body: { activa: false } },

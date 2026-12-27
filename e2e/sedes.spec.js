@@ -40,7 +40,8 @@ test.describe('sedes', () => {
     const principal = page.getByTestId('sede-card').filter({ hasText: 'Hostal Mayelewoo' });
     await expect(principal.getByText('Principal')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Editar Hostal Mayelewoo' }).click();
+    await page.getByRole('button', { name: 'Acciones de Hostal Mayelewoo' }).click();
+    await page.getByRole('menuitem', { name: 'Editar Hostal Mayelewoo' }).click();
     await page.locator('#sedeDireccion').fill('Humberto Primo 3070');
     await page.getByRole('button', { name: 'Guardar' }).click();
     await expect(principal.getByText('Humberto Primo 3070')).toBeVisible();

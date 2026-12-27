@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import ActionMenu from '../components/ActionMenu';
 import AdminHeader from '../components/AdminHeader';
 import BorrarInquilinoModal from '../components/BorrarInquilinoModal';
 import Footer from '../components/Footer';
@@ -73,6 +74,12 @@ const inquilinoForm = (inquilino) => ({
   email2: inquilino.email2 ?? '',
   fechaEntrada: fechaInput(inquilino.fechaEntrada),
 });
+
+/** `ActionMenu` item that deactivates or reactivates a sede or unit: destructive, so last and in the danger tone. */
+const toggleItem = (activa, label, onSelect, separated) => {
+  const action = activa ? 'Desactivar' : 'Reactivar';
+  return { label: action, ariaLabel: `${action} ${label}`, onSelect, tone: 'danger', separated };
+};
 
 function ToggleButton({ activa, label, onClick }) {
   const action = activa ? 'Desactivar' : 'Reactivar';
@@ -232,22 +239,22 @@ export default function Sedes() {
                   </div>
                   <p className="mt-1 text-muted">{sede.direccion}</p>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    aria-label={`Editar ${sede.nombre}`}
-                    onClick={() =>
-                      openModal(
-                        { kind: 'sede', mode: 'edit', id: sede._id },
-                        { nombre: sede.nombre, direccion: sede.direccion },
-                      )
-                    }
-                  >
-                    Editar
-                  </Button>
-                  <ToggleButton activa={sede.activa} label={sede.nombre} onClick={() => toggle(updateSede, sede._id, sede.activa)} />
+                <div className="flex flex-wrap items-center gap-2">
+                  <ActionMenu
+                    label={`Acciones de ${sede.nombre}`}
+                    items={[
+                      {
+                        label: 'Editar',
+                        ariaLabel: `Editar ${sede.nombre}`,
+                        onSelect: () =>
+                          openModal(
+                            { kind: 'sede', mode: 'edit', id: sede._id },
+                            { nombre: sede.nombre, direccion: sede.direccion },
+                          ),
+                      },
+                      toggleItem(sede.activa, sede.nombre, () => toggle(updateSede, sede._id, sede.activa), true),
+                    ]}
+                  />
                   {sede.activa && (
                     <Button
                       type="button"
