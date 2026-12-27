@@ -66,7 +66,7 @@ test.describe('admin dashboard (vouchers)', () => {
   test('lists the vouchers of the current month from the vouchers API', async ({ page, mock }) => {
     await openDashboard(page, mock);
 
-    await expect(page.locator('.section-title')).toHaveText('Dashboard Administrativo');
+    await expect(page.locator('.section-title')).toHaveText('Pagos recibidos');
     await expect(page.locator('#voucherTable thead th')).toHaveText([
       'Nombre',
       'DNI',

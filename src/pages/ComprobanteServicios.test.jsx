@@ -60,13 +60,13 @@ afterEach(() => {
 describe('ComprobanteServicios', () => {
   it('renders the form with today as the default date', () => {
     const { container, getByText } = renderPage();
-    expect(getByText('Comprobante de Servicios', { selector: 'h3.section-title' })).toBeTruthy();
+    expect(getByText('Recibo servicios', { selector: 'h3.section-title' })).toBeTruthy();
     expect(getByText('Completá los datos y descargá el PDF del comprobante')).toBeTruthy();
     expect(container.querySelector('#fechaRecibo').value).toBe(getDefaultReceiptDate());
     expect(container.querySelector('label[for="montoAgua"]').textContent).toBe('Monto Agua ($)');
     expect(container.querySelector('label[for="montoLuz"]').textContent).toBe('Monto Luz ($)');
     expect(container.querySelector('#btnGenerar').textContent).toBe('Generar Comprobante de Servicios');
-    expect([...container.querySelectorAll('nav.nav-menu a')].map((a) => a.textContent)).toEqual(['Comprobantes', 'Servicios', 'Medidor', 'Alquiler', 'Calcular Pago', 'Sedes', 'Inquilinos']);
+    expect([...container.querySelectorAll('nav.nav-menu a')].map((a) => a.textContent)).toEqual(['Pagos recibidos', 'Recibo servicios', 'Mediciones de luz', 'Recibo alquiler', 'Calculadora kWh', 'Sedes', 'Inquilinos']);
   });
 
   it('renders the PAGADO stamp inside the hidden A4 template', () => {

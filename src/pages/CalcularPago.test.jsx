@@ -77,8 +77,8 @@ describe('CalcularPago step 1', () => {
     const { container, getByText } = renderPage();
 
     const links = [...container.querySelectorAll('nav.nav-menu a.nav-link')].map((a) => a.textContent);
-    expect(links).toEqual(['Comprobantes', 'Servicios', 'Medidor', 'Alquiler', 'Calcular Pago', 'Sedes', 'Inquilinos']);
-    expect(getByText('Calculadora de Pago de Electricidad')).toBeTruthy();
+    expect(links).toEqual(['Pagos recibidos', 'Recibo servicios', 'Mediciones de luz', 'Recibo alquiler', 'Calculadora kWh', 'Sedes', 'Inquilinos']);
+    expect(getByText('Calculadora kWh', { selector: 'h3.section-title' })).toBeTruthy();
     expect(getByText('Paso 1 — Datos de la factura')).toBeTruthy();
     expect(container.querySelector('#precioKwh').readOnly).toBe(true);
     expect(container.querySelector('#precioKwh').getAttribute('placeholder')).toBe('—');

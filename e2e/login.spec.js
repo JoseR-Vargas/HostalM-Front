@@ -109,7 +109,7 @@ test.describe('login', () => {
     await submitLogin(page);
 
     await expect(page).toHaveURL(/\/admin\/dashboard$/);
-    await expect(page.locator('.section-title')).toHaveText('Dashboard Administrativo');
+    await expect(page.locator('.section-title')).toHaveText('Pagos recibidos');
     expect(await storedToken(page)).toBe(FAKE_TOKEN);
 
     const [login] = mock.calls('POST', '/api/auth/login');
@@ -131,6 +131,6 @@ test.describe('login', () => {
     await page.goto('/admin/login');
 
     await expect(page).toHaveURL(/\/admin\/dashboard$/);
-    await expect(page.locator('.section-title')).toHaveText('Dashboard Administrativo');
+    await expect(page.locator('.section-title')).toHaveText('Pagos recibidos');
   });
 });

@@ -51,7 +51,7 @@ describe('AdminHeader', () => {
   it('shows every admin section, in the same order, on every admin page', () => {
     const { container } = wrap(<AdminHeader />);
     const links = [...container.querySelectorAll('nav.nav-menu a.nav-link')];
-    expect(links.map((a) => a.textContent)).toEqual(['Comprobantes', 'Servicios', 'Medidor', 'Alquiler', 'Calcular Pago', 'Sedes', 'Inquilinos']);
+    expect(links.map((a) => a.textContent)).toEqual(['Pagos recibidos', 'Recibo servicios', 'Mediciones de luz', 'Recibo alquiler', 'Calculadora kWh', 'Sedes', 'Inquilinos']);
     expect(links.map((a) => a.getAttribute('href'))).toEqual([
       '/admin/dashboard',
       '/admin/comprobante-servicios',
@@ -69,7 +69,7 @@ describe('AdminHeader', () => {
   it('marks the link of the current page', () => {
     const { container } = wrap(<AdminHeader />, '/admin/comprobante-pago');
     const current = [...container.querySelectorAll('nav.nav-menu a.nav-link[aria-current="page"]')];
-    expect(current.map((a) => a.textContent)).toEqual(['Alquiler']);
+    expect(current.map((a) => a.textContent)).toEqual(['Recibo alquiler']);
   });
 
   it('logout clears the token and goes to /login', () => {
@@ -141,15 +141,15 @@ describe('Header mobile nav (SPEC 21)', () => {
   it('Escape closes the panel and returns the focus to the toggle', () => {
     const { container } = wrap(<AdminHeader />);
     fireEvent.click(toggle());
-    screen.getByRole('link', { name: 'Medidor' }).focus();
+    screen.getByRole('link', { name: 'Mediciones de luz' }).focus();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(isOpen(container)).toBe(false);
     expect(document.activeElement).toBe(toggle());
 
     // Escape with the panel closed does nothing.
-    screen.getByRole('link', { name: 'Medidor' }).focus();
+    screen.getByRole('link', { name: 'Mediciones de luz' }).focus();
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Medidor' }));
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Mediciones de luz' }));
   });
 
   it('growing the viewport beyond 768px closes the panel', () => {

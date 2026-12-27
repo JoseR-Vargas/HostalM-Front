@@ -1,7 +1,7 @@
 import { expect, test } from './support/fixtures.js';
 
 // Collapsible mobile nav of the shared Header (SPEC 21). Every backend is mocked (see support/fixtures.js).
-const ADMIN_LABELS = ['Comprobantes', 'Servicios', 'Medidor', 'Alquiler', 'Calcular Pago', 'Sedes', 'Inquilinos'];
+const ADMIN_LABELS = ['Pagos recibidos', 'Recibo servicios', 'Mediciones de luz', 'Recibo alquiler', 'Calculadora kWh', 'Sedes', 'Inquilinos'];
 
 test.use({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
 
@@ -45,7 +45,7 @@ test.describe('mobile nav 375x812', () => {
     await expect(panel(page).locator('#notificationBell')).toHaveCount(0);
     await expect(page.locator('#notificationBell')).toBeVisible();
 
-    await panel(page).getByRole('link', { name: 'Medidor' }).click();
+    await panel(page).getByRole('link', { name: 'Mediciones de luz' }).click();
     await expect(page).toHaveURL(/\/admin\/dashboard-calculator$/);
     await expect(openMenu(page)).toHaveAttribute('aria-expanded', 'false');
     await expect(page.locator('.nav-link').first()).toBeHidden();
@@ -75,3 +75,19 @@ test.describe('mobile nav 375x812', () => {
     for (const link of await panel(page).locator('.nav-link').all()) await expect(link).toBeVisible();
   });
 });
+
+// SPEC 24: the longer admin labels still fit in one row on desktop, from 980px up (the gap shrinks with the width).
+for (const width of [980, 1024, 1280]) {
+  test(`admin desktop nav fits in one row at ${width}px and does not cover the page title`, async ({ page, signIn }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await signIn();
+    await page.goto('/admin/comprobante-pago');
+
+    await expect(page.locator('.nav-link')).toHaveText(ADMIN_LABELS);
+    const items = [...(await page.locator('.nav-link').all()), page.locator('#notificationBell'), page.locator('.logout-btn')];
+    const tops = [];
+    for (const item of items) tops.push(Math.round((await item.boundingBox()).y));
+    expect(Math.max(...tops) - Math.min(...tops), `nav items share one row (tops: ${tops.join(', ')})`).toBeLessThan(20);
+    await expectBelowHeader(page, '.section-title');
+  });
+}

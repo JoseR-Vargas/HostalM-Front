@@ -13,7 +13,7 @@ const LOGO =
   'logo bg-brand bg-clip-text text-[1.8rem] font-extrabold tracking-[-0.02em] text-transparent phone:text-[1.3rem]';
 // Only for the header with a menu (the logo-only header keeps its centered logo on mobile).
 const LOGO_MOBILE = 'tablet:mx-0 tablet:min-w-0 tablet:text-left';
-const NAV_MENU = 'nav-menu flex flex-wrap gap-10 tablet:flex-nowrap tablet:items-center tablet:gap-3 phone:gap-2';
+const NAV_MENU = 'nav-menu flex flex-wrap gap-y-10 gap-x-[clamp(0.5rem,calc((100vw-960px)/8),2rem)] tablet:flex-nowrap tablet:items-center tablet:gap-3 phone:gap-2';
 const NAV_LINK =
   'nav-link py-2 font-medium text-muted after:absolute after:bottom-0 after:left-0 after:h-0.5 after:w-0 after:bg-bar after:transition-all after:duration-300 hover:text-primary hover:after:w-full tablet:self-start tablet:py-3 tablet:text-[1rem]';
 // Desktop: `display: contents`, so the links share the menu's flex row with the actions, exactly as before.

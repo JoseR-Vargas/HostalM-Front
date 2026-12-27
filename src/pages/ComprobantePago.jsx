@@ -71,7 +71,7 @@ export default function ComprobantePago() {
     <>
       <AdminHeader />
 
-      <PageSection title="Comprobante de Pago" subtitle="Completá los datos y descargá el PDF del comprobante">
+      <PageSection title="Recibo alquiler" subtitle="Completá los datos y descargá el PDF del comprobante">
         <FormCard>
           <SectionSubtitle>Datos del comprobante</SectionSubtitle>
 

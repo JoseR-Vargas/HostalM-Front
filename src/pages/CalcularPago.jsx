@@ -126,7 +126,7 @@ export default function CalcularPago() {
     <>
       <AdminHeader />
 
-      <PageSection title="Calculadora de Pago de Electricidad" subtitle="Calculá cuánto debe abonar cada residente según la factura del mes">
+      <PageSection title="Calculadora kWh" subtitle="Calculá cuánto debe abonar cada residente según la factura del mes">
         <FormCard>
           <SectionSubtitle>Paso 1 — Datos de la factura</SectionSubtitle>
           <FormRow>

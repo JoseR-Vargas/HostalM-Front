@@ -61,7 +61,7 @@ test.describe('calcular pago (electricity bill split)', () => {
   test('step 2 stays hidden and the price empty until the price is calculated', async ({ page }) => {
     await page.goto(PAGE);
 
-    await expect(page.locator('.section-title')).toHaveText('Calculadora de Pago de Electricidad');
+    await expect(page.locator('.section-title')).toHaveText('Calculadora kWh');
     await expect(page.locator('#precioKwh')).toHaveValue('');
     await expect(page.locator('#precioKwh')).toHaveAttribute('readonly', '');
     await expect(page.locator('#step2Section')).toBeHidden();

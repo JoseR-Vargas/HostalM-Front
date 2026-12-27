@@ -170,7 +170,7 @@ export default function Dashboard() {
     <>
       <AdminHeader />
 
-      <PageSection title="Dashboard Administrativo" subtitle="Gestión de datos de usuarios">
+      <PageSection title="Pagos recibidos" subtitle="Gestión de datos de usuarios">
         <MonthPager label={monthLabel} onChange={changeMonth} />
 
         <SectionSubtitle>Datos de Usuarios Registrados</SectionSubtitle>

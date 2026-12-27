@@ -78,9 +78,9 @@ describe('Dashboard', () => {
     const { container, getByText } = renderPage();
 
     const links = [...container.querySelectorAll('nav.nav-menu a.nav-link')].map((a) => a.textContent);
-    expect(links).toEqual(['Comprobantes', 'Servicios', 'Medidor', 'Alquiler', 'Calcular Pago', 'Sedes', 'Inquilinos']);
+    expect(links).toEqual(['Pagos recibidos', 'Recibo servicios', 'Mediciones de luz', 'Recibo alquiler', 'Calculadora kWh', 'Sedes', 'Inquilinos']);
     expect(getByText('Cerrar Sesión')).toBeTruthy();
-    expect(getByText('Dashboard Administrativo')).toBeTruthy();
+    expect(getByText('Pagos recibidos', { selector: 'h3.section-title' })).toBeTruthy();
     expect(getByText('Gestión de datos de usuarios')).toBeTruthy();
     expect(getByText('Datos de Usuarios Registrados')).toBeTruthy();
 

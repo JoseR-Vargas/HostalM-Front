@@ -16,11 +16,11 @@ export const CALCULATOR_LINKS = [{ to: '/#inicio', label: 'Inicio' }];
 
 // Admin nav: the same links, in the same order, on every admin page.
 export const ADMIN_LINKS = [
-  { to: PATHS.dashboard, label: 'Comprobantes' },
-  { to: PATHS.comprobanteServicios, label: 'Servicios' },
-  { to: PATHS.dashboardCalculator, label: 'Medidor' },
-  { to: PATHS.comprobantePago, label: 'Alquiler' },
-  { to: PATHS.calcularPago, label: 'Calcular Pago' },
+  { to: PATHS.dashboard, label: 'Pagos recibidos' },
+  { to: PATHS.comprobanteServicios, label: 'Recibo servicios' },
+  { to: PATHS.dashboardCalculator, label: 'Mediciones de luz' },
+  { to: PATHS.comprobantePago, label: 'Recibo alquiler' },
+  { to: PATHS.calcularPago, label: 'Calculadora kWh' },
   { to: PATHS.sedes, label: 'Sedes' },
   { to: PATHS.inquilinos, label: 'Inquilinos' },
 ];
