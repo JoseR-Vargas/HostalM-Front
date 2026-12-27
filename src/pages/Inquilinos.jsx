@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import ActionMenu from '../components/ActionMenu';
 import AdminHeader from '../components/AdminHeader';
 import BorrarInquilinoModal from '../components/BorrarInquilinoModal';
 import ContratoModal from '../components/ContratoModal';
@@ -207,6 +208,37 @@ export default function Inquilinos() {
     setNotice('');
     setBorrando(inquilino);
   };
+
+  // Items of the row's ⋯ menu (SPEC 21): only the actions that apply to the tenant, «Borrar» last and apart.
+  const rowActions = (inquilino, nombre) => [
+    { label: 'Editar', ariaLabel: `Editar ${nombre}`, onSelect: () => openModal({ kind: 'inquilino', mode: 'edit', inquilino }, inquilinoForm(inquilino)) },
+    { label: 'Contrato', ariaLabel: `Contrato de ${nombre}`, onSelect: () => openContrato(inquilino) },
+    ...(isConfirmed(inquilino)
+      ? [
+          ...Object.entries(CARGA_TITLES).map(([kind, cargaTitle]) => ({
+            label: cargaTitle,
+            ariaLabel: `${cargaTitle} de ${nombre}`,
+            onSelect: () => openCarga(kind, inquilino),
+          })),
+          {
+            label: 'Corregir lectura anterior',
+            ariaLabel: `Corregir lectura anterior de ${nombre}`,
+            onSelect: () => openModal({ kind: 'corregir', inquilino }, { valor: '', motivo: '' }),
+          },
+        ]
+      : []),
+    ...(isPending(inquilino)
+      ? [
+          { label: 'Asignar unidad', ariaLabel: `Asignar unidad a ${nombre}`, onSelect: () => openModal({ kind: 'asignar', inquilino }, { unidadId: '' }) },
+          { label: 'Descartar', ariaLabel: `Descartar ${nombre}`, onSelect: () => openModal({ kind: 'descartar', inquilino }) },
+        ]
+      : []),
+    ...(inquilino.tieneCuenta
+      ? [{ label: 'Resetear contraseña', ariaLabel: `Resetear contraseña de ${nombre}`, onSelect: () => openModal({ kind: 'reset', inquilino }) }]
+      : []),
+    { label: 'Borrar', ariaLabel: `Borrar ${nombre}`, onSelect: () => openBorrar(inquilino), tone: 'danger', separated: true },
+  ];
+
   const handleBorrado = async () => {
     setBorrando(null);
     setNotice('Inquilino borrado');
@@ -330,87 +362,8 @@ export default function Inquilinos() {
                       <span className={ESTADO_BADGES[inquilino.estado] ?? BADGE}>{ESTADO_LABELS[inquilino.estado] ?? inquilino.estado}</span>
                     </Td>
                     <Td label="Cuenta">{inquilino.tieneCuenta ? 'Tiene cuenta' : 'Sin cuenta'}</Td>
-                    <Td label="Acciones" wrap>
-                      <span className="flex flex-wrap gap-2">
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          aria-label={`Editar ${nombre}`}
-                          onClick={() => openModal({ kind: 'inquilino', mode: 'edit', inquilino }, inquilinoForm(inquilino))}
-                        >
-                          Editar
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          aria-label={`Contrato de ${nombre}`}
-                          onClick={() => openContrato(inquilino)}
-                        >
-                          Contrato
-                        </Button>
-                        {isConfirmed(inquilino) &&
-                          Object.entries(CARGA_TITLES).map(([kind, cargaTitle]) => (
-                            <Button
-                              key={kind}
-                              type="button"
-                              variant="secondary"
-                              size="sm"
-                              aria-label={`${cargaTitle} de ${nombre}`}
-                              onClick={() => openCarga(kind, inquilino)}
-                            >
-                              {cargaTitle}
-                            </Button>
-                          ))}
-                        {isConfirmed(inquilino) && (
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            aria-label={`Corregir lectura anterior de ${nombre}`}
-                            onClick={() => openModal({ kind: 'corregir', inquilino }, { valor: '', motivo: '' })}
-                          >
-                            Corregir lectura anterior
-                          </Button>
-                        )}
-                        {isPending(inquilino) && (
-                          <>
-                            <Button
-                              type="button"
-                              variant="primary"
-                              size="sm"
-                              aria-label={`Asignar unidad a ${nombre}`}
-                              onClick={() => openModal({ kind: 'asignar', inquilino }, { unidadId: '' })}
-                            >
-                              Asignar unidad
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="sm"
-                              aria-label={`Descartar ${nombre}`}
-                              onClick={() => openModal({ kind: 'descartar', inquilino })}
-                            >
-                              Descartar
-                            </Button>
-                          </>
-                        )}
-                        {inquilino.tieneCuenta && (
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            aria-label={`Resetear contraseña de ${nombre}`}
-                            onClick={() => openModal({ kind: 'reset', inquilino })}
-                          >
-                            Resetear contraseña
-                          </Button>
-                        )}
-                        <Button type="button" variant="secondary" size="sm" aria-label={`Borrar ${nombre}`} onClick={() => openBorrar(inquilino)}>
-                          Borrar
-                        </Button>
-                      </span>
+                    <Td label="Acciones">
+                      <ActionMenu label={`Acciones de ${nombre}`} items={rowActions(inquilino, nombre)} />
                     </Td>
                   </Tr>
                 );

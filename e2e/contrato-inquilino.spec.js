@@ -74,14 +74,16 @@ test.describe('contract of the tenant (SPEC 17)', () => {
     // The expiry, from «Editar inquilino».
     await expect(page.locator('#inquilinosTable th')).toContainText(['Fecha de registro', 'Vencimiento del contrato']);
     await expect(row(page, 'Jennifer Martínez').locator('td').nth(6)).toHaveText('—');
-    await page.getByRole('button', { name: 'Editar Jennifer Martínez' }).click();
+    await page.getByRole('button', { name: 'Acciones de Jennifer Martínez' }).click();
+    await page.getByRole('menuitem', { name: 'Editar Jennifer Martínez' }).click();
     await expect(page.getByLabel('Fecha de registro')).toHaveValue('2025-03-01');
     await page.getByLabel('Vencimiento del contrato (opcional)').fill('2026-04-10');
     await page.locator('#inquilinosModal').getByRole('button', { name: 'Guardar' }).click();
     await expect(row(page, 'Jennifer Martínez').locator('td').nth(6)).toHaveText('10/04/2026 · Vence en 26 días');
 
     // The PDF, from «Contrato».
-    await page.getByRole('button', { name: 'Contrato de Jennifer Martínez' }).click();
+    await page.getByRole('button', { name: 'Acciones de Jennifer Martínez' }).click();
+    await page.getByRole('menuitem', { name: 'Contrato de Jennifer Martínez' }).click();
     await expect(contratoModal(page).locator('#contratoModalTitle')).toHaveText('Contrato de Jennifer Martínez');
     await expect(contratoModal(page)).toContainText('Todavía no cargaste el contrato.');
     await contratoModal(page).locator('input[type="file"]').setInputFiles(fakePdf('contrato-firmado.pdf', 1.5));
@@ -117,7 +119,8 @@ test.describe('contract of the tenant (SPEC 17)', () => {
 
     // The admin replaces the PDF and then deletes it.
     await page.goto('/admin/inquilinos');
-    await page.getByRole('button', { name: 'Contrato de Jennifer Martínez' }).click();
+    await page.getByRole('button', { name: 'Acciones de Jennifer Martínez' }).click();
+    await page.getByRole('menuitem', { name: 'Contrato de Jennifer Martínez' }).click();
     await expect(contratoModal(page)).toContainText('Subido el 15/03/2026 · 1,5 MB');
     await contratoModal(page).locator('input[type="file"]').setInputFiles(fakePdf('renovado.pdf', 2));
     await expect(contratoModal(page)).toContainText('Subido el 15/03/2026 · 2,0 MB');
@@ -141,7 +144,8 @@ test.describe('contract of the tenant (SPEC 17)', () => {
     await signIn();
     await page.goto('/admin/inquilinos');
 
-    await page.getByRole('button', { name: 'Contrato de Ana Paz' }).click();
+    await page.getByRole('button', { name: 'Acciones de Ana Paz' }).click();
+    await page.getByRole('menuitem', { name: 'Contrato de Ana Paz' }).click();
     await expect(contratoModal(page).locator('input[type="file"]')).toHaveAttribute('accept', 'application/pdf');
     await contratoModal(page).locator('input[type="file"]').setInputFiles(fakeTextFile('contrato.txt'));
     await expect(contratoModal(page).getByRole('alert')).toHaveText('El contrato debe ser un PDF');
@@ -154,7 +158,8 @@ test.describe('contract of the tenant (SPEC 17)', () => {
     await signIn();
     await page.goto('/admin/inquilinos');
 
-    await page.getByRole('button', { name: 'Contrato de Ana Paz' }).click();
+    await page.getByRole('button', { name: 'Acciones de Ana Paz' }).click();
+    await page.getByRole('menuitem', { name: 'Contrato de Ana Paz' }).click();
     await contratoModal(page).locator('input[type="file"]').setInputFiles(fakePdf('grande.pdf', 10.5));
     await expect(contratoModal(page).getByRole('alert')).toHaveText('El contrato no puede superar los 10 MB.');
     expect(mock.calls('PUT', '/api/inquilinos/:id/contrato')).toHaveLength(0);

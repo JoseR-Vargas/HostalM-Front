@@ -109,13 +109,17 @@ async function exerciseReceiptPickers(page) {
   await expect(calendar(page)).toHaveCount(0);
 }
 
+// SPEC 21: at mobile widths the nav links and the logout live in a collapsible panel behind this toggle.
+const NAV_TOGGLE = 'button[aria-controls="siteNavPanel"]';
+const NAV_MENU_ITEMS = ['.nav-link', '.logout-btn'];
+
 const PAGES = [
-  { path: '/', buttons: ['.hero .cta-button', '.submit-button', '.nav-link'] },
-  { path: '/admin/login', buttons: ['#loginBtn', '.nav-link'] },
+  { path: '/', buttons: ['.hero .cta-button', '.submit-button', NAV_TOGGLE] },
+  { path: '/admin/login', buttons: ['#loginBtn', NAV_TOGGLE] },
   {
     path: '/app/vouchers',
     tenant: true,
-    buttons: ['#submitBtn', '.nav-link'],
+    buttons: ['#submitBtn', NAV_TOGGLE],
     // With previews on screen (one with a very long name): the drop zone and every trash button stay reachable.
     run: async (page) => {
       await selectPhotos(page, [
@@ -139,19 +143,19 @@ const PAGES = [
   {
     path: '/admin/dashboard',
     admin: true,
-    buttons: ['.logout-btn', '#prevMonth', '#nextMonth', '.nav-link'],
+    buttons: [NAV_TOGGLE, '#prevMonth', '#nextMonth'],
     prepare: (mock) => mock.on('GET', '/api/vouchers', { json: { success: true, data: VOUCHERS } }),
   },
   {
     path: '/admin/dashboard-calculator',
     admin: true,
-    buttons: ['.logout-btn', '#prevMonth', '#nextMonth', '.nav-link'],
+    buttons: [NAV_TOGGLE, '#prevMonth', '#nextMonth'],
     prepare: (mock) => mock.on('GET', '/api/calculos-medidor', { json: { success: true, data: CALCULOS } }),
   },
   {
     path: '/admin/calcular-pago',
     admin: true,
-    buttons: ['.logout-btn', '#btnCalcularPrecio', '.nav-link'],
+    buttons: [NAV_TOGGLE, '#btnCalcularPrecio'],
     prepare: (mock) => mock.on('GET', '/api/calculos-medidor', { json: { success: true, data: CALCULOS } }),
     run: async (page) => {
       await page.locator('#montoFactura').fill('200.000,50');
@@ -170,7 +174,7 @@ const PAGES = [
   {
     path: '/admin/comprobante-pago',
     admin: true,
-    buttons: ['.logout-btn', '#btnGenerar', '.nav-link'],
+    buttons: [NAV_TOGGLE, '#btnGenerar'],
     run: exerciseReceiptPickers,
     // The period toggle (the native select is hidden by the plugin) and the date input.
     extraButtons: ['#periodoToggle', '#fechaRecibo'],
@@ -178,7 +182,7 @@ const PAGES = [
   {
     path: '/admin/comprobante-servicios',
     admin: true,
-    buttons: ['.logout-btn', '#btnGenerar', '.nav-link'],
+    buttons: [NAV_TOGGLE, '#btnGenerar'],
     run: exerciseReceiptPickers,
     extraButtons: ['#periodoToggle', '#fechaRecibo'],
   },
@@ -279,6 +283,17 @@ for (const viewport of VIEWPORTS) {
           expect(count, `"${selector}" exists`).toBeGreaterThan(0);
           for (let index = 0; index < count; index += 1) {
             await expectReachable(matches.nth(index), `${pageDef.path} ${selector}[${index}]`, minSize);
+          }
+        }
+        // Opening the nav panel makes its links (and the admin logout) reachable without sideways scrolling.
+        if (await page.locator(NAV_TOGGLE).count()) {
+          await page.locator(NAV_TOGGLE).click();
+          for (const selector of NAV_MENU_ITEMS) {
+            const matches = page.locator(selector);
+            const count = await matches.count();
+            for (let index = 0; index < count; index += 1) {
+              await expectReachable(matches.nth(index), `${pageDef.path} ${selector}[${index}]`);
+            }
           }
         }
         // Scrolling around to reach the controls must not have introduced sideways scrolling.

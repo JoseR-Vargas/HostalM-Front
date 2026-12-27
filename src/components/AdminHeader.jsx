@@ -8,6 +8,7 @@ import { ADMIN_LINKS } from './navLinks';
 /**
  * Admin header with every admin section (`ADMIN_LINKS`), identical on every admin page.
  * The logout button clears the session and goes back to the login page.
+ * On mobile (≤768px) the bell stays visible next to the menu button and the logout goes last inside the menu.
  */
 export default function AdminHeader() {
   const { logout } = useAuth();
@@ -19,8 +20,7 @@ export default function AdminHeader() {
   };
 
   return (
-    <Header centered markCurrent links={ADMIN_LINKS}>
-      <NotificationBell />
+    <Header centered markCurrent links={ADMIN_LINKS} actions={<NotificationBell />}>
       <button
         type="button"
         onClick={handleLogout}
