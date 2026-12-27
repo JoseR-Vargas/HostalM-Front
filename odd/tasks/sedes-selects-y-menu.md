@@ -11,13 +11,17 @@ Branch: `spec-23-sedes-con-selects-y-menu-de-acciones` · Delivery: single PR (f
 
 ## Tasks
 
-- T1 (S2) inline — done.
-- T2 (S3) inline — pending.
-- T3 (S4) inline — pending.
-- T4 (S5) inline — pending.
+- T1 (S2) inline — done · c08d4b2, b67312c (toggle disabled fix found by the E2E with the real plugin).
+- T2 (S3) inline — done · bb9cd4e.
+- T3 (S4) inline — done · b182688.
+- T4 (S5) inline — done · docs commit (STYLES_GUIDE.md, README.md).
 
 ## Log
 
 - L1 (2026-12-27): "dale trabajala si y dame las respuestas en español. trabaja corrdio revisa todo, no preguntes. has los comits y los pr dale chola"
 - L2: T1 RED observed (4 new SelectField tests failing), GREEN after normalizing options, `disabled` and rebuilding the plugin on a content key.
 - L3: the unit toggle keeps its current name `Reactivar {label}` (SPEC 23 said "Activar"; the spec keeps current accessible names, so `Reactivar` wins).
+- L4: the real Preline plugin does not disable its toggle for a disabled `<select>` (only `hs-select-disabled:` styles); `SelectField` now sets `toggle.disabled`.
+- L5: header order is «Nueva unidad» then ⋯ (menu trigger at the right edge, like the unit row). Labels keep the app field style (`text-ink`).
+- L6: checks — `npx vitest run` 1031 passed; `npx playwright test` 291 passed, 1 failed under load (`e2e/contrato-inquilino.spec.js:63`), which passes alone on this branch and on the base: flaky, unrelated. No lint script in this repo.
+- L7: Risk: item 3 (shared `SelectField` used by the receipt forms) → independent verifier.
