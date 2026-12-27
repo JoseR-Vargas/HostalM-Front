@@ -121,8 +121,13 @@ test.describe('«Corregir lectura anterior» in /admin/inquilinos (SPEC 17)', ()
 
   test('a confirmed tenant has it; a pending one does not', async ({ page }) => {
     await page.goto('/admin/inquilinos');
-    await expect(page.getByRole('button', { name: 'Corregir lectura anterior de Jennifer Martínez' })).toBeVisible();
-    await expect(page.locator('tr', { hasText: 'Ana Paz' }).getByRole('button', { name: /Corregir lectura anterior/ })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Acciones de Jennifer Martínez' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Corregir lectura anterior de Jennifer Martínez' })).toBeVisible();
+    // Close it first: the open menu could cover the next row's button.
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Acciones de Ana Paz' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Borrar Ana Paz' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: /Corregir lectura anterior/ })).toHaveCount(0);
   });
 
   test('the correction shows up in the tenant\'s next load', async ({ page, mock, tenantSignIn }) => {
@@ -141,7 +146,8 @@ test.describe('«Corregir lectura anterior» in /admin/inquilinos (SPEC 17)', ()
     );
 
     await page.goto('/admin/inquilinos');
-    await page.getByRole('button', { name: 'Corregir lectura anterior de Jennifer Martínez' }).click();
+    await page.getByRole('button', { name: 'Acciones de Jennifer Martínez' }).click();
+    await page.getByRole('menuitem', { name: 'Corregir lectura anterior de Jennifer Martínez' }).click();
     const modal = page.locator('#inquilinosModal');
     await expect(modal.locator('#inquilinosModalTitle')).toHaveText('Corregir lectura anterior');
     await expect(modal.getByText('Jennifer Martínez · Habitación 4')).toBeVisible();
@@ -174,7 +180,8 @@ test.describe('«Corregir lectura anterior» in /admin/inquilinos (SPEC 17)', ()
   test('the admin load for a tenant that already has this month\'s reading shows the notice', async ({ page, mock }) => {
     mock.on('GET', '/api/calculos-medidor/anterior', anteriorAnswer({ ...PREVIA, yaCargoEsteMes: true }));
     await page.goto('/admin/inquilinos');
-    await page.getByRole('button', { name: 'Cargar medición de Jennifer Martínez' }).click();
+    await page.getByRole('button', { name: 'Acciones de Jennifer Martínez' }).click();
+    await page.getByRole('menuitem', { name: 'Cargar medición de Jennifer Martínez' }).click();
 
     const modal = page.locator('#cargaModal');
     await expect(modal.getByText('Este inquilino ya tiene la medición de este mes.')).toBeVisible();

@@ -33,14 +33,16 @@ test.describe('/admin/inquilinos (SPEC 05)', () => {
     await expect(row(page, 'Pedro Gómez')).toContainText('15/03/2026');
 
     // Edit the registration date of a confirmed tenant.
-    await page.getByRole('button', { name: 'Editar Jennifer Martínez' }).click();
+    await page.getByRole('button', { name: 'Acciones de Jennifer Martínez' }).click();
+    await page.getByRole('menuitem', { name: 'Editar Jennifer Martínez' }).click();
     await expect(page.locator('#inquilinoSede')).toBeDisabled();
     await page.locator('#inquilinoFechaEntrada').fill('2025-02-20');
     await modal(page).getByRole('button', { name: 'Guardar' }).click();
     await expect(row(page, 'Jennifer Martínez')).toContainText('20/02/2025');
 
     // Assign the only free unit to Ana: she is confirmed.
-    await page.getByRole('button', { name: 'Asignar unidad a Ana Paz' }).click();
+    await page.getByRole('button', { name: 'Acciones de Ana Paz' }).click();
+    await page.getByRole('menuitem', { name: 'Asignar unidad a Ana Paz' }).click();
     await expect(page.locator('#asignarUnidad option')).toHaveText(['Elegí la unidad', 'Apartamento 2A']);
     await page.locator('#asignarUnidad').selectOption('u2');
     await modal(page).getByRole('button', { name: 'Asignar' }).click();
@@ -48,14 +50,16 @@ test.describe('/admin/inquilinos (SPEC 05)', () => {
     await expect(row(page, 'Ana Paz')).toContainText('Confirmado');
 
     // Reset Ana's password: shown once.
-    await page.getByRole('button', { name: 'Resetear contraseña de Ana Paz' }).click();
+    await page.getByRole('button', { name: 'Acciones de Ana Paz' }).click();
+    await page.getByRole('menuitem', { name: 'Resetear contraseña de Ana Paz' }).click();
     await modal(page).getByRole('button', { name: 'Resetear' }).click();
     await expect(modal(page)).toContainText('Contraseña temporal: Ab3dE5gH7j. Copiala ahora; no se vuelve a mostrar.');
     await modal(page).getByRole('button', { name: 'Cerrar' }).click();
     await expect(page.getByText('Ab3dE5gH7j')).toHaveCount(0);
 
     // Discard the pending Pedro.
-    await page.getByRole('button', { name: 'Descartar Pedro Gómez' }).click();
+    await page.getByRole('button', { name: 'Acciones de Pedro Gómez' }).click();
+    await page.getByRole('menuitem', { name: 'Descartar Pedro Gómez' }).click();
     await modal(page).getByRole('button', { name: 'Descartar' }).click();
     await expect(row(page, 'Pedro Gómez')).toHaveCount(0);
 
@@ -95,13 +99,37 @@ test.describe('/admin/inquilinos (SPEC 05)', () => {
     expect(mock.calls('GET', '/api/inquilinos').map((r) => r.search)).toContain('?estado=pendiente');
   });
 
+  test('the actions menu of the last row is shown in full, outside the table scroll box (SPEC 21)', async ({ page, mock, signIn }) => {
+    installAdminApi(mock);
+    await signIn();
+    await page.goto('/admin/inquilinos');
+
+    const triggers = page.getByRole('button', { name: /^Acciones de / });
+    await expect(triggers.first()).toBeVisible();
+    await triggers.last().click();
+
+    const menu = page.getByRole('menu');
+    await expect(menu).toBeVisible();
+    // Portaled to <body>: the `overflow-x-auto` box of DataTable cannot clip it.
+    expect(await menu.evaluate((element) => element.parentElement === document.body)).toBe(true);
+    for (const item of await menu.getByRole('menuitem').all()) {
+      await expect(item).toBeInViewport({ ratio: 1 });
+    }
+    // «Borrar» is drawn in the `ink` danger colour, not the regular item colour.
+    await expect(menu.getByRole('menuitem', { name: /^Borrar / })).toHaveCSS('color', 'rgb(246, 32, 57)');
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(triggers.last()).toBeFocused();
+  });
+
   test('«Borrar» deletes a pending tenant after the confirmation; «Cancelar» deletes nothing (SPEC 06)', async ({ page, mock, signIn }) => {
     installAdminApi(mock);
     await signIn();
     await page.goto('/admin/inquilinos');
     const borrar = page.locator('#borrarInquilinoModal');
 
-    await page.getByRole('button', { name: 'Borrar Ana Paz' }).click();
+    await page.getByRole('button', { name: 'Acciones de Ana Paz' }).click();
+    await page.getByRole('menuitem', { name: 'Borrar Ana Paz' }).click();
     await expect(borrar.locator('#borrarInquilinoModalTitle')).toHaveText('Borrar inquilino');
     await expect(borrar).toContainText('Ana Paz (DNI 30111222)');
     await expect(borrar).toContainText('Se borran sus estadías y su cuenta. No se puede deshacer.');
@@ -110,7 +138,8 @@ test.describe('/admin/inquilinos (SPEC 05)', () => {
     await expect(row(page, 'Ana Paz')).toHaveCount(1);
     expect(mock.calls('DELETE', '/api/inquilinos/:id')).toHaveLength(0);
 
-    await page.getByRole('button', { name: 'Borrar Ana Paz' }).click();
+    await page.getByRole('button', { name: 'Acciones de Ana Paz' }).click();
+    await page.getByRole('menuitem', { name: 'Borrar Ana Paz' }).click();
     await borrar.getByRole('button', { name: 'Borrar definitivamente' }).click();
     await expect(page.getByText('Inquilino borrado')).toBeVisible();
     await expect(borrar).toBeHidden();
@@ -128,7 +157,8 @@ test.describe('/admin/inquilinos (SPEC 05)', () => {
     await signIn();
     await page.goto('/admin/inquilinos');
 
-    await page.getByRole('button', { name: 'Borrar Ana Paz' }).click();
+    await page.getByRole('button', { name: 'Acciones de Ana Paz' }).click();
+    await page.getByRole('menuitem', { name: 'Borrar Ana Paz' }).click();
     await page.locator('#borrarInquilinoModal').getByRole('button', { name: 'Borrar definitivamente' }).click();
     await expect(page.locator('#borrarInquilinoModal').getByRole('alert')).toHaveText('La estadía ya terminó');
     await expect(row(page, 'Ana Paz')).toHaveCount(1);

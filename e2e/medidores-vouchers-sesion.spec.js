@@ -145,15 +145,20 @@ test.describe('admin loads from /admin/inquilinos (SPEC 08)', () => {
 
   test('a confirmed tenant has «Cargar medición» and «Cargar voucher»; a pending one does not', async ({ page }) => {
     await page.goto('/admin/inquilinos');
-    const confirmed = page.locator('tr', { hasText: 'Jennifer Martínez' });
-    await expect(confirmed.getByRole('button', { name: 'Cargar medición de Jennifer Martínez' })).toBeVisible();
-    await expect(confirmed.getByRole('button', { name: 'Cargar voucher de Jennifer Martínez' })).toBeVisible();
-    await expect(page.locator('tr', { hasText: 'Ana Paz' }).getByRole('button', { name: /Cargar/ })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Acciones de Jennifer Martínez' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Cargar medición de Jennifer Martínez' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Cargar voucher de Jennifer Martínez' })).toBeVisible();
+    // Close it first: the open menu could cover the next row's button.
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Acciones de Ana Paz' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Borrar Ana Paz' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: /Cargar/ })).toHaveCount(0);
   });
 
   test('the admin loads a reading for the tenant with its token and `inquilinoId`', async ({ page, mock }) => {
     await page.goto('/admin/inquilinos');
-    await page.getByRole('button', { name: 'Cargar medición de Jennifer Martínez' }).click();
+    await page.getByRole('button', { name: 'Acciones de Jennifer Martínez' }).click();
+    await page.getByRole('menuitem', { name: 'Cargar medición de Jennifer Martínez' }).click();
     const modal = page.locator('#cargaModal');
     await expect(modal.locator('#cargaModalTitle')).toHaveText('Cargar medición');
     await expect(modal.getByText('Jennifer Martínez · Habitación 4')).toBeVisible();
@@ -180,7 +185,8 @@ test.describe('admin loads from /admin/inquilinos (SPEC 08)', () => {
   test('the admin loads a voucher and sees why the backend rejects it', async ({ page, mock }) => {
     mock.on('POST', '/api/vouchers', { status: 409, json: { success: false, message: 'La estadía ya terminó' } });
     await page.goto('/admin/inquilinos');
-    await page.getByRole('button', { name: 'Cargar voucher de Jennifer Martínez' }).click();
+    await page.getByRole('button', { name: 'Acciones de Jennifer Martínez' }).click();
+    await page.getByRole('menuitem', { name: 'Cargar voucher de Jennifer Martínez' }).click();
     const modal = page.locator('#cargaModal');
     await expect(modal.locator('#cargaModalTitle')).toHaveText('Cargar voucher');
 

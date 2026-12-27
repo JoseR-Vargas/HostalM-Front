@@ -208,6 +208,20 @@ const type = (id, value) => fireEvent.change(document.querySelector(`#${id}`), {
 const options = (id) => [...document.querySelector(`#${id}`).options].map((o) => [o.value, o.textContent]);
 const save = () => fireEvent.click(within(dialog()).getByRole('button', { name: 'Guardar' }));
 const loaded = () => waitFor(() => expect(names().length).toBeGreaterThan(0));
+/** Opens the ⋯ menu of a row (SPEC 21). */
+const openActions = (name) => fireEvent.click(within(row(name)).getByRole('button', { name: `Acciones de ${name}` }));
+/** Row action (SPEC 21): opens the ⋯ menu of the tenant and chooses the item with that accessible name. */
+const chooseAction = (name, action) => {
+  openActions(name);
+  fireEvent.click(screen.getByRole('menuitem', { name: action }));
+};
+/** Texts of the items of a row's ⋯ menu; closes it again. */
+const menuItems = (name) => {
+  openActions(name);
+  const items = screen.getAllByRole('menuitem').map((item) => item.textContent);
+  fireEvent.keyDown(screen.getAllByRole('menuitem')[0], { key: 'Escape' });
+  return items;
+};
 
 beforeEach(() => sessionStorage.setItem('mayelewoo_admin_token', 'abc'));
 afterEach(() => {
@@ -268,12 +282,24 @@ describe('Inquilinos', () => {
     expect(requests.find((r) => r.path === '/api/inquilinos')).toMatchObject({ method: 'GET', auth: 'Bearer abc' });
   });
 
-  it('shows each action only where it applies', async () => {
+  it('each row has a single «Acciones de {nombre}» menu button and no other action button (SPEC 21)', async () => {
     fakeApi();
     renderPage();
     await loaded();
-    const actions = (name) => within(row(name)).getAllByRole('button').map((b) => b.textContent);
-    expect(actions('Jennifer Martínez')).toEqual([
+    for (const name of ['Jennifer Martínez', 'Ana Paz', 'Luis Sosa']) {
+      const buttons = within(row(name)).getAllByRole('button');
+      expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([`Acciones de ${name}`]);
+      expect(buttons[0].getAttribute('aria-haspopup')).toBe('menu');
+    }
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('shows each action only where it applies, in the menu of the row (SPEC 21)', async () => {
+    fakeApi();
+    renderPage();
+    await loaded();
+    // Confirmed, without account: the load actions, no reset.
+    expect(menuItems('Jennifer Martínez')).toEqual([
       'Editar',
       'Contrato',
       'Cargar medición',
@@ -281,8 +307,29 @@ describe('Inquilinos', () => {
       'Corregir lectura anterior',
       'Borrar',
     ]);
-    expect(actions('Ana Paz')).toEqual(['Editar', 'Contrato', 'Asignar unidad', 'Descartar', 'Resetear contraseña', 'Borrar']);
-    expect(actions('Luis Sosa')).toEqual(['Editar', 'Contrato', 'Asignar unidad', 'Descartar', 'Borrar']);
+    // Pending, with account: assign/discard and reset, no load actions.
+    expect(menuItems('Ana Paz')).toEqual(['Editar', 'Contrato', 'Asignar unidad', 'Descartar', 'Resetear contraseña', 'Borrar']);
+    // Pending, without account.
+    expect(menuItems('Luis Sosa')).toEqual(['Editar', 'Contrato', 'Asignar unidad', 'Descartar', 'Borrar']);
+  });
+
+  it('keeps the accessible name of each action and puts «Borrar» last, after a divider, in `ink` (SPEC 21)', async () => {
+    fakeApi();
+    renderPage();
+    await loaded();
+    openActions('Ana Paz');
+    expect(screen.getAllByRole('menuitem').map((item) => item.getAttribute('aria-label'))).toEqual([
+      'Editar Ana Paz',
+      'Contrato de Ana Paz',
+      'Asignar unidad a Ana Paz',
+      'Descartar Ana Paz',
+      'Resetear contraseña de Ana Paz',
+      'Borrar Ana Paz',
+    ]);
+    const borrar = screen.getByRole('menuitem', { name: 'Borrar Ana Paz' });
+    expect(screen.getAllByRole('separator').map((s) => s.nextElementSibling)).toEqual([borrar]);
+    expect(borrar.className.split(' ')).toContain('text-ink!');
+    expect(screen.getByRole('menu').parentElement).toBe(document.body);
   });
 
   it('filters by «Pendientes», «Confirmados» and «Todos»', async () => {
@@ -417,7 +464,7 @@ describe('Inquilinos', () => {
     const { requests } = fakeApi();
     renderPage();
     await loaded();
-    fireEvent.click(screen.getByRole('button', { name: 'Editar Jennifer Martínez' }));
+    chooseAction('Jennifer Martínez', 'Editar Jennifer Martínez');
 
     expect(within(dialog()).getByText('Editar inquilino', { selector: '#inquilinosModalTitle' })).toBeTruthy();
     expect(document.querySelector('#inquilinoEmail2').value).toBe('jen2@example.com');
@@ -452,7 +499,7 @@ describe('Inquilinos', () => {
     const { requests } = fakeApi();
     renderPage();
     await loaded();
-    fireEvent.click(screen.getByRole('button', { name: 'Editar Jennifer Martínez' }));
+    chooseAction('Jennifer Martínez', 'Editar Jennifer Martínez');
 
     const field = screen.getByLabelText('Vencimiento del contrato (opcional)');
     expect(field).toBe(document.querySelector('#inquilinoVencimientoContrato'));
@@ -475,7 +522,7 @@ describe('Inquilinos', () => {
     const { requests } = fakeApi();
     renderPage();
     await loaded();
-    fireEvent.click(screen.getByRole('button', { name: 'Editar Jennifer Martínez' }));
+    chooseAction('Jennifer Martínez', 'Editar Jennifer Martínez');
     type('inquilinoVencimientoContrato', '');
     save();
 
@@ -487,7 +534,7 @@ describe('Inquilinos', () => {
     const { db, requests } = fakeApi();
     renderPage();
     await loaded();
-    fireEvent.click(screen.getByRole('button', { name: 'Editar Jennifer Martínez' }));
+    chooseAction('Jennifer Martínez', 'Editar Jennifer Martínez');
     type('inquilinoVencimientoContrato', '2025-03-01');
     save();
 
@@ -504,7 +551,7 @@ describe('Inquilinos', () => {
     const { requests } = fakeApi();
     renderPage();
     await loaded();
-    fireEvent.click(screen.getByRole('button', { name: 'Editar Ana Paz' }));
+    chooseAction('Ana Paz', 'Editar Ana Paz');
     expect(document.querySelector('#inquilinoSede').disabled).toBe(false);
     type('inquilinoSede', 's2');
     save();
@@ -522,7 +569,7 @@ describe('Inquilinos', () => {
     fakeApi({ failWrites: 'El inquilino ya tiene unidad' });
     renderPage();
     await loaded();
-    fireEvent.click(screen.getByRole('button', { name: 'Editar Ana Paz' }));
+    chooseAction('Ana Paz', 'Editar Ana Paz');
     save();
     expect((await within(dialog()).findByRole('alert')).textContent).toBe('El inquilino ya tiene unidad');
     expect(dialog().classList.contains('show')).toBe(true);
@@ -532,7 +579,7 @@ describe('Inquilinos', () => {
     const { requests } = fakeApi();
     renderPage();
     await loaded();
-    fireEvent.click(screen.getByRole('button', { name: 'Asignar unidad a Ana Paz' }));
+    chooseAction('Ana Paz', 'Asignar unidad a Ana Paz');
 
     expect(within(dialog()).getByText('Asignar unidad', { selector: '#inquilinosModalTitle' })).toBeTruthy();
     expect(options('asignarUnidad')).toEqual([
@@ -554,7 +601,7 @@ describe('Inquilinos', () => {
     fakeApi();
     renderPage();
     await loaded();
-    fireEvent.click(screen.getByRole('button', { name: 'Asignar unidad a Luis Sosa' }));
+    chooseAction('Luis Sosa', 'Asignar unidad a Luis Sosa');
     expect(within(dialog()).getByText('No hay unidades libres en su sede.')).toBeTruthy();
   });
 
@@ -562,7 +609,7 @@ describe('Inquilinos', () => {
     const { requests } = fakeApi();
     renderPage();
     await loaded();
-    fireEvent.click(screen.getByRole('button', { name: 'Descartar Ana Paz' }));
+    chooseAction('Ana Paz', 'Descartar Ana Paz');
     expect(within(dialog()).getByText('Descartar inquilino', { selector: '#inquilinosModalTitle' })).toBeTruthy();
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Descartar' }));
 
@@ -576,7 +623,7 @@ describe('Inquilinos', () => {
     const { requests } = fakeApi();
     renderPage();
     await loaded();
-    fireEvent.click(screen.getByRole('button', { name: 'Resetear contraseña de Ana Paz' }));
+    chooseAction('Ana Paz', 'Resetear contraseña de Ana Paz');
     expect(within(dialog()).getByText('Resetear contraseña', { selector: '#inquilinosModalTitle' })).toBeTruthy();
     expect(writes(requests)).toEqual([]);
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Resetear' }));
@@ -588,7 +635,7 @@ describe('Inquilinos', () => {
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Cerrar' }));
     expect(screen.queryByText(RESET_TEXT)).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Resetear contraseña de Ana Paz' }));
+    chooseAction('Ana Paz', 'Resetear contraseña de Ana Paz');
     expect(screen.queryByText(RESET_TEXT)).toBeNull();
   });
 
@@ -599,7 +646,7 @@ describe('Inquilinos', () => {
       fakeApi();
       renderPage();
       await loaded();
-      fireEvent.click(screen.getByRole('button', { name: 'Contrato de Jennifer Martínez' }));
+      chooseAction('Jennifer Martínez', 'Contrato de Jennifer Martínez');
 
       expect(contratoDialog().classList.contains('show')).toBe(true);
       expect(within(contratoDialog()).getByText('Contrato de Jennifer Martínez', { selector: '#contratoModalTitle' })).toBeTruthy();
@@ -610,7 +657,7 @@ describe('Inquilinos', () => {
       const { db, requests } = fakeApi();
       renderPage();
       await loaded();
-      fireEvent.click(screen.getByRole('button', { name: 'Contrato de Ana Paz' }));
+      chooseAction('Ana Paz', 'Contrato de Ana Paz');
       expect(within(contratoDialog()).getByText('Todavía no cargaste el contrato.')).toBeTruthy();
       const pdf = new File(['%PDF-1.4'], 'contrato.pdf', { type: 'application/pdf' });
       fireEvent.change(contratoDialog().querySelector('input[type="file"]'), { target: { files: [pdf] } });
@@ -629,7 +676,7 @@ describe('Inquilinos', () => {
       const { requests } = fakeApi();
       renderPage();
       await loaded();
-      fireEvent.click(screen.getByRole('button', { name: 'Borrar Ana Paz' }));
+      chooseAction('Ana Paz', 'Borrar Ana Paz');
 
       expect(borrarDialog().classList.contains('show')).toBe(true);
       expect(within(borrarDialog()).getByText('Ana Paz (DNI 30111222)')).toBeTruthy();
@@ -644,7 +691,7 @@ describe('Inquilinos', () => {
       const { requests } = fakeApi();
       renderPage();
       await loaded();
-      fireEvent.click(screen.getByRole('button', { name: 'Borrar Ana Paz' }));
+      chooseAction('Ana Paz', 'Borrar Ana Paz');
       fireEvent.click(within(borrarDialog()).getByRole('button', { name: 'Borrar definitivamente' }));
 
       await waitFor(() => expect(names()).toEqual(['Jennifer Martínez', 'Luis Sosa']));
@@ -657,7 +704,7 @@ describe('Inquilinos', () => {
       const { requests } = fakeApi();
       renderPage();
       await loaded();
-      fireEvent.click(screen.getByRole('button', { name: 'Borrar Jennifer Martínez' }));
+      chooseAction('Jennifer Martínez', 'Borrar Jennifer Martínez');
       fireEvent.click(within(borrarDialog()).getByRole('button', { name: 'Borrar definitivamente' }));
 
       await waitFor(() => expect(names()).toEqual(['Ana Paz', 'Luis Sosa']));
@@ -668,7 +715,7 @@ describe('Inquilinos', () => {
       fakeApi({ failDelete: 'La estadía ya terminó' });
       renderPage();
       await loaded();
-      fireEvent.click(screen.getByRole('button', { name: 'Borrar Ana Paz' }));
+      chooseAction('Ana Paz', 'Borrar Ana Paz');
       fireEvent.click(within(borrarDialog()).getByRole('button', { name: 'Borrar definitivamente' }));
 
       expect((await within(borrarDialog()).findByRole('alert')).textContent).toBe('La estadía ya terminó');
@@ -683,12 +730,13 @@ describe('Inquilinos', () => {
     const png = (name) => new File(['x'], name, { type: 'image/png' });
     const identityValues = () => [...within(cargaDialog()).getByTestId('carga-identity').querySelectorAll('dd')].map((dd) => dd.textContent);
 
-    it('a pending tenant has no load buttons', async () => {
+    it('a pending tenant has no load actions in its menu; a confirmed one has both', async () => {
       fakeApi();
       renderPage();
       await loaded();
-      expect(within(row('Ana Paz')).queryByRole('button', { name: /Cargar/ })).toBeNull();
-      expect(within(row('Luis Sosa')).queryByRole('button', { name: /Cargar/ })).toBeNull();
+      expect(menuItems('Ana Paz').filter((item) => item.startsWith('Cargar'))).toEqual([]);
+      expect(menuItems('Luis Sosa').filter((item) => item.startsWith('Cargar'))).toEqual([]);
+      expect(menuItems('Jennifer Martínez').filter((item) => item.startsWith('Cargar'))).toEqual(['Cargar medición', 'Cargar voucher']);
     });
 
     it('«Cargar medición» opens the form with the tenant fixed and sends it with the admin token and `inquilinoId`', async () => {
@@ -696,7 +744,7 @@ describe('Inquilinos', () => {
       vi.spyOn(console, 'error').mockImplementation(() => {});
       renderPage();
       await loaded();
-      fireEvent.click(screen.getByRole('button', { name: 'Cargar medición de Jennifer Martínez' }));
+      chooseAction('Jennifer Martínez', 'Cargar medición de Jennifer Martínez');
 
       expect(cargaDialog().classList.contains('show')).toBe(true);
       expect(within(cargaDialog()).getByText('Cargar medición', { selector: '#cargaModalTitle' })).toBeTruthy();
@@ -728,7 +776,7 @@ describe('Inquilinos', () => {
       fakeApi({ anterior: { inicial: false, medicionAnterior: 2.45, origen: 'previa', fecha: '2026-12-20T14:03:00.000Z', yaCargoEsteMes: true } });
       renderPage();
       await loaded();
-      fireEvent.click(screen.getByRole('button', { name: 'Cargar medición de Jennifer Martínez' }));
+      chooseAction('Jennifer Martínez', 'Cargar medición de Jennifer Martínez');
       expect((await within(cargaDialog()).findByTestId('medicion-notice')).textContent).toBe('Este inquilino ya tiene la medición de este mes.');
       expect(cargaDialog().querySelector('#calculatorForm')).toBeNull();
     });
@@ -738,7 +786,7 @@ describe('Inquilinos', () => {
       Element.prototype.scrollIntoView = vi.fn();
       renderPage();
       await loaded();
-      fireEvent.click(screen.getByRole('button', { name: 'Cargar voucher de Jennifer Martínez' }));
+      chooseAction('Jennifer Martínez', 'Cargar voucher de Jennifer Martínez');
 
       expect(within(cargaDialog()).getByText('Cargar voucher', { selector: '#cargaModalTitle' })).toBeTruthy();
       expect(within(cargaDialog()).getByText('Jennifer Martínez · Habitación 4')).toBeTruthy();
@@ -761,7 +809,7 @@ describe('Inquilinos', () => {
       const { requests } = fakeApi();
       renderPage();
       await loaded();
-      fireEvent.click(screen.getByRole('button', { name: 'Cargar medición de Jennifer Martínez' }));
+      chooseAction('Jennifer Martínez', 'Cargar medición de Jennifer Martínez');
       fireEvent.click(cargaDialog().querySelector('.carga-close'));
       expect(cargaDialog().classList.contains('show')).toBe(false);
       expect(writes(requests)).toEqual([]);
@@ -770,15 +818,16 @@ describe('Inquilinos', () => {
   });
 
   describe('«Corregir lectura anterior» (SPEC 17)', () => {
-    const corregir = () => fireEvent.click(screen.getByRole('button', { name: 'Corregir lectura anterior de Jennifer Martínez' }));
+    const corregir = () => chooseAction('Jennifer Martínez', 'Corregir lectura anterior de Jennifer Martínez');
     const fieldError = (id) => document.querySelector(`#${id}`).closest('.form-group').querySelector('.error-message')?.textContent;
 
     it('only a confirmed tenant has it', async () => {
       fakeApi();
       renderPage();
       await loaded();
-      expect(within(row('Ana Paz')).queryByRole('button', { name: /Corregir lectura anterior/ })).toBeNull();
-      expect(within(row('Luis Sosa')).queryByRole('button', { name: /Corregir lectura anterior/ })).toBeNull();
+      expect(menuItems('Ana Paz')).not.toContain('Corregir lectura anterior');
+      expect(menuItems('Luis Sosa')).not.toContain('Corregir lectura anterior');
+      expect(menuItems('Jennifer Martínez')).toContain('Corregir lectura anterior');
     });
 
     it('opens the modal with the tenant and unit, «Lectura anterior *», «Motivo *» and «Guardar»', async () => {
