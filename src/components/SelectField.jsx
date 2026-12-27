@@ -169,6 +169,8 @@ export default function SelectField({
       instance.toggle.id = `${id}Toggle`;
       instance.toggle.setAttribute('aria-labelledby', `${id}Label ${id}Toggle`);
       instance.toggle.setAttribute('aria-haspopup', 'listbox');
+      // The plugin only styles a disabled <select> (`hs-select-disabled:`); its toggle would still open.
+      instance.toggle.disabled = element.disabled;
       setReady(true);
     }, keepNative).catch(keepNative);
 

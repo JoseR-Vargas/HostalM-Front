@@ -230,6 +230,13 @@ describe('SelectField', () => {
       const { container } = await mount({ options: [], disabled: true, placeholder: 'Sin apartamentos' });
       expect(select(container).disabled).toBe(true);
       expect(plugin.state.instances[0].el.disabled).toBe(true);
+      // The plugin's toggle is what the user clicks: it is disabled too.
+      expect(plugin.state.instances[0].toggle.disabled).toBe(true);
+    });
+
+    it('keeps the toggle enabled when the select is not disabled', async () => {
+      await mount({ options: UNITS });
+      expect(plugin.state.instances[0].toggle.disabled).toBe(false);
     });
 
     it('rebuilds the plugin when the options or disabled change, with the current value', async () => {
