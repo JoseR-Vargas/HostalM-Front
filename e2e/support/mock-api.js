@@ -4,12 +4,11 @@ import { parseMultipart, textFields } from './multipart.js';
 /** Chain state of a stay without readings (SPEC 17): the next load is the initial one. */
 export const ANTERIOR_INICIAL = { inicial: true, medicionAnterior: null, origen: 'inicial', fecha: null, yaCargoEsteMes: false };
 
-const PRICE_PER_KWH = 439.26;
 const round2 = (value) => Math.round(value * 100) / 100;
 
 /**
- * The saved reading the backend answers to POST /api/calculos-medidor (SPEC 17): it calculates the consumption and the
- * amount itself. `anterior` is the chain's previous reading; the initial load sends it in the body.
+ * The saved reading the backend answers to POST /api/calculos-medidor (SPEC 17): it calculates the consumption itself
+ * (no amount since SPEC 22). `anterior` is the chain's previous reading; the initial load sends it in the body.
  */
 export function savedReading(request, anterior = 0) {
   const fields = textFields(request.multipart ?? []);
@@ -21,8 +20,6 @@ export function savedReading(request, anterior = 0) {
     medicionAnterior,
     medicionActual,
     consumoCalculado,
-    montoTotal: round2(consumoCalculado * PRICE_PER_KWH),
-    precioKWH: PRICE_PER_KWH,
   };
 }
 

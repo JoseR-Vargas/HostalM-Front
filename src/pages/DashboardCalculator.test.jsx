@@ -22,7 +22,6 @@ const calculo = (overrides = {}) => ({
   medicionAnterior: 100,
   medicionActual: 110.5,
   consumoCalculado: 10.5,
-  montoTotal: 4634.1,
   fechaRegistro: thisMonth,
   fotoAnteriorData: { filename: 'a.jpg' },
   fotoActualData: { filename: 'b.jpg' },

@@ -12,7 +12,6 @@ const CALCULOS = [
     medicionAnterior: 1000,
     medicionActual: 1060.5,
     consumoCalculado: 60.5,
-    montoTotal: 26575.23,
     fechaRegistro: dayOfMonth(10),
     fotoAnteriorData: { filename: 'antes.png' },
     fotoActualData: { filename: 'despues.png' },
@@ -27,7 +26,6 @@ const CALCULOS = [
     medicionAnterior: 3565.9,
     medicionActual: 3572.1,
     consumoCalculado: 6.2,
-    montoTotal: 2723.41,
     fechaRegistro: dayOfMonth(12),
     fotoActualData: { filename: 'beto.png' },
   },
@@ -40,7 +38,6 @@ const CALCULOS = [
     medicionAnterior: 900,
     medicionActual: 1000,
     consumoCalculado: 100,
-    montoTotal: 43926,
     fechaRegistro: dayOfMonth(20, { month: 1 }),
   },
 ];

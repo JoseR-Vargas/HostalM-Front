@@ -10,7 +10,6 @@ const resident = (overrides) => ({
   medicionAnterior: 1000,
   medicionActual: 1040,
   consumoCalculado: 40,
-  montoTotal: 0,
   fechaRegistro: dayOfMonth(5),
   ...overrides,
 });

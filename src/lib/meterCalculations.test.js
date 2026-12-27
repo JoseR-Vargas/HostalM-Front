@@ -170,7 +170,7 @@ describe('submitMeterCalculation', () => {
   });
 
   it('resolves with the saved reading computed by the backend', async () => {
-    const data = { medicionAnterior: 3565.3, medicionActual: 3625.2, consumoCalculado: 59.9, montoTotal: 26311.67 };
+    const data = { medicionAnterior: 3565.3, medicionActual: 3625.2, consumoCalculado: 59.9 };
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ success: true, data })));
     await expect(submitMeterCalculation(calc(), { token: 't' })).resolves.toMatchObject({ data });
   });

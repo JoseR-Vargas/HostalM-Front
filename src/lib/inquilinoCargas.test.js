@@ -13,14 +13,13 @@ import { API, fail, mockApi, ok, pdf } from '../pages/tenantTestUtils';
 
 afterEach(() => vi.restoreAllMocks());
 
-// Older backends also sent the readings, consumption and amount (SPEC 16); SPEC 18 sends only `_id` and the date.
+// Older backends also sent the readings and consumption (SPEC 16); SPEC 18 sends only `_id` and the date.
 const MEDICION = {
   _id: 'm1',
   fechaRegistro: '2026-12-20T14:03:00.000Z',
   medicionAnterior: 100,
   medicionActual: 150,
   consumoCalculado: 50,
-  montoTotal: 12500,
 };
 const VOUCHER = { _id: 'v1', timestamp: '2026-12-21T10:00:00.000Z', monto: 15000.5, ref4: '1234', estado: 'pendiente' };
 

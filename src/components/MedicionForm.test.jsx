@@ -15,7 +15,7 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
 const ANTERIOR_URL = 'http://localhost:3000/api/calculos-medidor/anterior';
 const INICIAL = { inicial: true, medicionAnterior: null, origen: 'inicial', fecha: null, yaCargoEsteMes: false };
 const PREVIA = { inicial: false, medicionAnterior: 2.45, origen: 'previa', fecha: '2026-12-20T14:03:00.000Z', yaCargoEsteMes: false };
-const SAVED = { _id: 'm1', medicionAnterior: 100, medicionActual: 110.5, consumoCalculado: 10.5, montoTotal: 4612.23 };
+const SAVED = { _id: 'm1', medicionAnterior: 100, medicionActual: 110.5, consumoCalculado: 10.5 };
 
 /**
  * Stubs fetch: GET /api/calculos-medidor/anterior answers `anterior` (the chain state, or `{ status, body }`) and
@@ -313,7 +313,7 @@ describe('MedicionForm: chained previous reading (SPEC 17)', () => {
   });
 
   it('a current reading equal to the previous one is sent, with a consumption of 0', async () => {
-    const fetchMock = stubApi({ anterior: PREVIA, post: { body: { success: true, data: { ...SAVED, consumoCalculado: 0, montoTotal: 0 } } } });
+    const fetchMock = stubApi({ anterior: PREVIA, post: { body: { success: true, data: { ...SAVED, consumoCalculado: 0 } } } });
     const { container } = await renderForm();
     fillReadings(container, {}, { medicionActual: '2.45' });
     expect(container.querySelector('#consumoCalculado').textContent).toBe('0.0 kWh');

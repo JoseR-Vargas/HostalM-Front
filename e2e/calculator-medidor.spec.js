@@ -206,7 +206,7 @@ test.describe('meter calculator (tenant session, SPEC 08)', () => {
     const history = await stored(page, 'meterCalculations');
     expect(history).toHaveLength(1);
     // The saved values come from the backend's answer (SPEC 17).
-    expect(history[0]).toMatchObject({ ...PERSON, medicionAnterior: 1000, medicionActual: 1060.5, consumoCalculado: 60.5, precioKWH: 439.26 });
+    expect(history[0]).toMatchObject({ ...PERSON, medicionAnterior: 1000, medicionActual: 1060.5, consumoCalculado: 60.5 });
     expect(history[0]).not.toHaveProperty('fotoAnterior');
     expect(await stored(page, 'lastCalculation')).toMatchObject(PERSON);
 

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   calculateConsumo,
-  calculateMontoTotal,
   formatKwh,
   isCurrentBelowPrevious,
   isValidDni,
@@ -10,7 +9,6 @@ import {
   parseMeasurement,
   sanitizeMeasurementInput,
 } from './measurement';
-import { PRICE_PER_KWH } from './constants';
 
 describe('isValidMeasurementFormat', () => {
   it('requires digits, a dot or comma, and decimal digits', () => {
@@ -98,18 +96,9 @@ describe('isValidDni', () => {
   });
 });
 
-describe('consumo and total', () => {
-  it('uses the fixed kWh price', () => {
-    expect(PRICE_PER_KWH).toBe(439.26);
-  });
-
+describe('consumo', () => {
   it('computes consumo as actual minus anterior', () => {
     expect(calculateConsumo(3500.1, 3565.9)).toBeCloseTo(65.8);
-  });
-
-  it('computes the total amount from consumo', () => {
-    expect(calculateMontoTotal(10)).toBeCloseTo(4392.6);
-    expect(calculateMontoTotal(65.8)).toBeCloseTo(65.8 * 439.26);
   });
 
   it('formats consumo with one decimal and unit', () => {

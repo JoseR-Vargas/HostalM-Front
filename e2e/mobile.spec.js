@@ -39,7 +39,6 @@ const CALCULOS = [
     medicionAnterior: 1000,
     medicionActual: 1060.5,
     consumoCalculado: 60.5,
-    montoTotal: 26575.23,
     fechaRegistro: dayOfMonth(10),
     fotoAnteriorData: { filename: 'a.png' },
     fotoActualData: { filename: 'b.png' },

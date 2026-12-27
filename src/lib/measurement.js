@@ -1,5 +1,3 @@
-import { PRICE_PER_KWH } from './constants';
-
 // digits + dot/comma + decimal digits (e.g. 0035.3, 003565,2, 408.7)
 const MEASUREMENT_REGEX = /^\d+[.,]\d+$/;
 const DNI_REGEX = /^\d{7,8}$/;
@@ -66,10 +64,6 @@ export function isValidDni(value) {
 
 export function calculateConsumo(anterior, actual) {
   return actual - anterior;
-}
-
-export function calculateMontoTotal(consumo) {
-  return consumo * PRICE_PER_KWH;
 }
 
 export function formatKwh(consumo) {

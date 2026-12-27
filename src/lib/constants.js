@@ -1,6 +1,3 @@
-// Fixed electricity price per kWh used by the meter calculator.
-export const PRICE_PER_KWH = 439.26;
-
 // Meter photos: image/* up to 5MB each.
 export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 
