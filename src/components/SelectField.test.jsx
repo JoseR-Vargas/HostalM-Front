@@ -198,6 +198,69 @@ describe('SelectField', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  describe('{ value, label } options and disabled (SPEC 23)', () => {
+    const UNITS = [
+      { value: 'u1', label: 'Habitación 1 · Ana Miranda' },
+      { value: 'u2', label: 'Habitación 2 · Disponible' },
+    ];
+
+    it('shows each label and reports its value', async () => {
+      const onChange = vi.fn();
+      const { container } = await mount({ options: UNITS, onChange });
+
+      expect([...select(container).options].map((option) => [option.value, option.textContent])).toEqual([
+        ['', '— Seleccioná el mes —'],
+        ['u1', 'Habitación 1 · Ana Miranda'],
+        ['u2', 'Habitación 2 · Disponible'],
+      ]);
+      plugin.state.instances[0].pick('u2');
+      expect(onChange).toHaveBeenCalledWith({ target: { name: 'periodo', value: 'u2' } });
+    });
+
+    it('keeps string options as value and text', async () => {
+      const { container } = await mount();
+      expect([...select(container).options].map((option) => [option.value, option.textContent])).toEqual([
+        ['', '— Seleccioná el mes —'],
+        ...MONTHS.map((month) => [month, month]),
+      ]);
+      expect(select(container).disabled).toBe(false);
+    });
+
+    it('disables the select before the plugin reads it', async () => {
+      const { container } = await mount({ options: [], disabled: true, placeholder: 'Sin apartamentos' });
+      expect(select(container).disabled).toBe(true);
+      expect(plugin.state.instances[0].el.disabled).toBe(true);
+    });
+
+    it('rebuilds the plugin when the options or disabled change, with the current value', async () => {
+      const onChange = vi.fn();
+      const { container, rerender } = await mount({ options: UNITS, value: 'u1', onChange });
+      const [first] = plugin.state.instances;
+
+      const renamed = [{ value: 'u1', label: 'Habitación 1 · Disponible' }, UNITS[1]];
+      rerender(<SelectField {...props} options={renamed} value="u1" onChange={onChange} />);
+
+      await waitFor(() => expect(live()).toHaveLength(1));
+      expect(first.destroy).toHaveBeenCalledTimes(1);
+      expect(live()[0]).not.toBe(first);
+      expect(live()[0].value).toBe('u1');
+      expect(select(container).options[1].textContent).toBe('Habitación 1 · Disponible');
+
+      const before = live()[0];
+      rerender(<SelectField {...props} options={renamed} value="u1" onChange={onChange} disabled />);
+      await waitFor(() => expect(before.destroy).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(live()).toHaveLength(1));
+      expect(live()[0].el.disabled).toBe(true);
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('does not rebuild the plugin for an equal options list', async () => {
+      const { rerender } = await mount({ options: UNITS });
+      rerender(<SelectField {...props} options={UNITS.map((option) => ({ ...option }))} value="" onChange={() => {}} />);
+      expect(plugin.state.instances).toHaveLength(1);
+    });
+  });
+
   it('shows the group error class and message only while there is an error', async () => {
     const { container, rerender } = await mount({ groupId: 'group-periodo', errorMessage: 'Seleccioná el período', error: false });
     const group = container.querySelector('#group-periodo');
