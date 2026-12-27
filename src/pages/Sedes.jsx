@@ -200,8 +200,10 @@ export default function Sedes() {
     try {
       await update(token, id, { activa: !activa });
       await load();
+      return true;
     } catch (error) {
       setActionError(error.message);
+      return false;
     }
   };
 
@@ -245,7 +247,12 @@ export default function Sedes() {
         separated: true,
       });
     }
-    items.push(toggleItem(unidad.activa, label, () => toggle(updateUnidad, unidad._id, unidad.activa), !inquilino));
+    const toggleUnidad = async () => {
+      const ok = await toggle(updateUnidad, unidad._id, unidad.activa);
+      // A unit deactivated while inactive ones are hidden leaves the sede without a pick, also once they are shown.
+      if (ok && unidad.activa && !showInactive) elegir(sede._id, '');
+    };
+    items.push(toggleItem(unidad.activa, label, toggleUnidad, !inquilino));
     return items;
   };
 

@@ -395,10 +395,30 @@ describe('Sedes', () => {
     expect(cards(container)[0].querySelector('[data-testid="unidad-elegida"]')).toBeNull();
     expect(unidadSelect(container, 's1', 'habitacion').value).toBe('');
 
+    // Showing the inactive units again does not bring the pick back.
+    fireEvent.click(container.querySelector('#mostrarInactivas'));
+    expect(cards(container)[0].querySelector('[data-testid="unidad-elegida"]')).toBeNull();
+    expect(unidadSelect(container, 's1', 'habitacion').value).toBe('');
+
     expect(writes(requests).map(({ method, path, body }) => ({ method, path, body }))).toEqual([
       { method: 'PATCH', path: '/api/unidades/u1', body: { tipo: 'habitacion', identificador: '4' } },
       { method: 'PATCH', path: '/api/unidades/u1', body: { activa: false } },
     ]);
+  });
+
+  it('changing the type of the picked unit moves the pick to the other select (SPEC 23)', async () => {
+    fakeApi();
+    const { container } = renderPage();
+    await waitFor(() => expect(cards(container)).toHaveLength(1));
+
+    elegir(container, 'u1');
+    act('Acciones de Habitación 3', 'Editar Habitación 3');
+    type(container, 'unidadTipo', 'apartamento');
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+
+    await waitFor(() => expect(unidadRow(container, 'Apartamento 3')).toBeTruthy());
+    expect(unidadSelect(container, 's1', 'habitacion').value).toBe('');
+    expect(unidadSelect(container, 's1', 'apartamento').value).toBe('u1');
   });
 
   it('shows an error when the list cannot be loaded', async () => {

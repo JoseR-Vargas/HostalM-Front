@@ -25,3 +25,4 @@ Branch: `spec-23-sedes-con-selects-y-menu-de-acciones` · Delivery: single PR (f
 - L5: header order is «Nueva unidad» then ⋯ (menu trigger at the right edge, like the unit row). Labels keep the app field style (`text-ink`).
 - L6: checks — `npx vitest run` 1031 passed; `npx playwright test` 291 passed, 1 failed under load (`e2e/contrato-inquilino.spec.js:63`), which passes alone on this branch and on the base: flaky, unrelated. No lint script in this repo.
 - L7: Risk: item 3 (shared `SelectField` used by the receipt forms) → independent verifier.
+- L8: independent verifier: no blockers, AC1–AC14 pass. Fixed note 1 (a pick hidden by deactivation came back with «Mostrar inactivas»): the pick is cleared after a successful deactivation while inactives are hidden. Probes added: tipo change moves the pick; hidden pick stays cleared. `npx vitest run` 1032 passed.
