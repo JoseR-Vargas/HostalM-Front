@@ -146,11 +146,11 @@ describe('Sedes', () => {
     fakeApi();
     const { container } = renderPage();
     expect([...container.querySelectorAll('nav.nav-menu a')].map((a) => a.textContent)).toEqual([
-      'Comprobantes',
-      'Servicios',
-      'Medidor',
-      'Alquiler',
-      'Calcular Pago',
+      'Pagos recibidos',
+      'Recibo servicios',
+      'Mediciones de luz',
+      'Recibo alquiler',
+      'Calculadora kWh',
       'Sedes',
       'Inquilinos',
     ]);

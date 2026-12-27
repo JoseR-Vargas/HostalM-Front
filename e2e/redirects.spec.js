@@ -127,9 +127,9 @@ test.describe('old .html URL redirects', () => {
   test('clean routes can be opened directly (deep link / refresh)', async ({ page, signIn }) => {
     await signIn();
     await page.goto('/dashboard');
-    await expect(page.locator('.section-title')).toHaveText('Dashboard Administrativo');
+    await expect(page.locator('.section-title')).toHaveText('Pagos recibidos');
 
     await page.reload();
-    await expect(page.locator('.section-title')).toHaveText('Dashboard Administrativo');
+    await expect(page.locator('.section-title')).toHaveText('Pagos recibidos');
   });
 });

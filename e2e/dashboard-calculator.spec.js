@@ -60,7 +60,7 @@ test.describe('admin dashboard (meter calculations)', () => {
   test('lists the month calculations and authenticates the request with the Bearer token', async ({ page, mock }) => {
     await openPage(page, mock);
 
-    await expect(page.locator('.section-title')).toHaveText('Calculadora de Medidor');
+    await expect(page.locator('.section-title')).toHaveText('Mediciones de luz');
     await expect(page.locator('#calculatorTable thead th')).toHaveText([
       'Nombre',
       'Apellido',

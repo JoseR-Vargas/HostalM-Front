@@ -122,8 +122,8 @@ test.describe('tenants in /sedes', () => {
 });
 
 for (const { name, path } of [
-  { name: 'Alquiler', path: '/admin/comprobante-pago' },
-  { name: 'Servicios', path: '/admin/comprobante-servicios' },
+  { name: 'Recibo alquiler', path: '/admin/comprobante-pago' },
+  { name: 'Recibo servicios', path: '/admin/comprobante-servicios' },
 ]) {
   test.describe(`${name} receipt tenant comboboxes`, () => {
     const option = (page, label) => page.getByRole('option', { name: label, exact: true });

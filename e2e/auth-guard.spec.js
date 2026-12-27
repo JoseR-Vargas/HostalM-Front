@@ -34,10 +34,10 @@ test.describe('route guard', () => {
     await signIn();
     await page.goto('/admin/dashboard');
 
-    await expect(page.locator('.nav-link')).toHaveText(['Comprobantes', 'Servicios', 'Medidor', 'Alquiler', 'Calcular Pago', 'Sedes', 'Inquilinos']);
+    await expect(page.locator('.nav-link')).toHaveText(['Pagos recibidos', 'Recibo servicios', 'Mediciones de luz', 'Recibo alquiler', 'Calculadora kWh', 'Sedes', 'Inquilinos']);
 
-    await page.getByRole('link', { name: 'Alquiler' }).click();
+    await page.getByRole('link', { name: 'Recibo alquiler' }).click();
     await expect(page).toHaveURL(/\/admin\/comprobante-pago$/);
-    await expect(page.locator('.section-title')).toHaveText('Comprobante de Pago');
+    await expect(page.locator('.section-title')).toHaveText('Recibo alquiler');
   });
 });

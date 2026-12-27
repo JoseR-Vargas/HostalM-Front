@@ -173,7 +173,7 @@ export default function DashboardCalculator() {
     <>
       <AdminHeader />
 
-      <PageSection title="Calculadora de Medidor" subtitle="Gestión de cálculos de consumo eléctrico">
+      <PageSection title="Mediciones de luz" subtitle="Gestión de cálculos de consumo eléctrico">
         <div
           id="metricsCalculator"
           className="mt-8 mb-12 grid w-full grid-cols-[repeat(auto-fit,minmax(250px,1fr))] gap-4 px-4 tablet:grid-cols-2 tablet:px-0"

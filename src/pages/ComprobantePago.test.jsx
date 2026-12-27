@@ -59,13 +59,13 @@ afterEach(() => {
 describe('ComprobantePago', () => {
   it('renders the form with today as the default date', () => {
     const { container, getByText } = renderPage();
-    expect(getByText('Comprobante de Pago', { selector: 'h3.section-title' })).toBeTruthy();
+    expect(getByText('Recibo alquiler', { selector: 'h3.section-title' })).toBeTruthy();
     expect(getByText('Completá los datos y descargá el PDF del comprobante')).toBeTruthy();
     expect(getByText('Datos del comprobante')).toBeTruthy();
     expect([...container.querySelectorAll('#periodo option')]).toHaveLength(13);
     expect(container.querySelector('#fechaRecibo').value).toBe(getDefaultReceiptDate());
     expect(container.querySelector('#btnGenerar').textContent).toBe('Enviar y Descargar PDF');
-    expect([...container.querySelectorAll('nav.nav-menu a')].map((a) => a.textContent)).toEqual(['Comprobantes', 'Servicios', 'Medidor', 'Alquiler', 'Calcular Pago', 'Sedes', 'Inquilinos']);
+    expect([...container.querySelectorAll('nav.nav-menu a')].map((a) => a.textContent)).toEqual(['Pagos recibidos', 'Recibo servicios', 'Mediciones de luz', 'Recibo alquiler', 'Calculadora kWh', 'Sedes', 'Inquilinos']);
     expect(container.querySelector('footer')).toBeTruthy();
   });
 

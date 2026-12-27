@@ -96,8 +96,8 @@ describe('DashboardCalculator', () => {
     const { container, getByText } = renderPage();
 
     const links = [...container.querySelectorAll('nav.nav-menu a.nav-link')].map((a) => a.textContent);
-    expect(links).toEqual(['Comprobantes', 'Servicios', 'Medidor', 'Alquiler', 'Calcular Pago', 'Sedes', 'Inquilinos']);
-    expect(getByText('Calculadora de Medidor')).toBeTruthy();
+    expect(links).toEqual(['Pagos recibidos', 'Recibo servicios', 'Mediciones de luz', 'Recibo alquiler', 'Calculadora kWh', 'Sedes', 'Inquilinos']);
+    expect(getByText('Mediciones de luz', { selector: 'h3.section-title' })).toBeTruthy();
     expect(getByText('Gestión de cálculos de consumo eléctrico')).toBeTruthy();
     expect(getByText('Registro de cálculos')).toBeTruthy();
     expect([...container.querySelectorAll('#calculatorTable th')].map((th) => th.textContent)).toEqual([

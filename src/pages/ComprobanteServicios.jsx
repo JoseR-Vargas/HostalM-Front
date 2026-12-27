@@ -72,7 +72,7 @@ export default function ComprobanteServicios() {
     <>
       <AdminHeader />
 
-      <PageSection title="Comprobante de Servicios" subtitle="Completá los datos y descargá el PDF del comprobante">
+      <PageSection title="Recibo servicios" subtitle="Completá los datos y descargá el PDF del comprobante">
         <FormCard>
           <SectionSubtitle>Datos del comprobante</SectionSubtitle>
 
