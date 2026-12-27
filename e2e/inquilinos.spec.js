@@ -1,4 +1,5 @@
 import { expect, FAKE_TOKEN, test } from './support/fixtures.js';
+import { act, pickedUnit, pickUnit, unitToggle } from './support/unit-picker.js';
 
 const JENNIFER = {
   _id: 'i1',
@@ -59,11 +60,15 @@ test.describe('tenants in /sedes', () => {
     await signIn();
     await page.goto('/admin/sedes');
 
-    const row = (label) => page.locator('li').filter({ hasText: label });
-    await expect(row('Habitación 4')).toContainText('Jennifer Martínez · DNI 12.345.678');
-    await expect(row('Apartamento 2A')).toContainText('Disponible');
+    // Nothing is picked until the admin chooses a unit (SPEC 23).
+    await expect(pickedUnit(page)).toHaveCount(0);
+    await expect(page.getByText('Habitaciones · 1 (1 ocupada)')).toBeVisible();
+    await expect(page.getByText('Apartamentos · 1 (0 ocupadas)')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Cargar inquilino en Apartamento 2A' }).click();
+    await pickUnit(page, 'u2', 'apartamento');
+    await expect(pickedUnit(page)).toContainText('Apartamento 2A');
+    await expect(pickedUnit(page)).toContainText('Disponible');
+    await act(page, 'Acciones de Apartamento 2A', 'Cargar inquilino en Apartamento 2A');
     await expect(page.locator('#inquilinoFechaEntrada')).toHaveValue('2026-03-15');
     await page.locator('#inquilinoNombre').fill('Ana');
     await page.locator('#inquilinoApellido').fill('Paz');
@@ -71,19 +76,25 @@ test.describe('tenants in /sedes', () => {
     await page.locator('#inquilinoEmail').fill('ana@example.com');
     await page.locator('#inquilinoFechaEntrada').fill('2026-02-01');
     await page.getByRole('button', { name: 'Guardar' }).click();
-    await expect(row('Apartamento 2A')).toContainText('Ana Paz · DNI 30.111.222');
+    // The unit stays picked and the rebuilt select shows its new state.
+    await expect(pickedUnit(page)).toContainText('Ana Paz · DNI 30.111.222');
+    await expect(unitToggle(page, 's1', 'apartamento')).toHaveText('Apartamento 2A · Ana Paz');
 
-    await page.getByRole('button', { name: 'Editar inquilino de Habitación 4' }).click();
+    await pickUnit(page, 'u1');
+    await expect(pickedUnit(page)).toContainText('Jennifer Martínez · DNI 12.345.678');
+    await expect(unitToggle(page, 's1', 'apartamento')).toHaveText('Elegí un apartamento');
+    await act(page, 'Acciones de Habitación 4', 'Editar inquilino de Habitación 4');
     await expect(page.locator('#inquilinoEmail2')).toHaveValue('jen.trabajo@example.com');
     await page.locator('#inquilinoApellido').fill('Martínez Paz');
     await page.locator('#inquilinoEmail2').fill('');
     await page.getByRole('button', { name: 'Guardar' }).click();
-    await expect(row('Habitación 4')).toContainText('Jennifer Martínez Paz · DNI 12.345.678');
+    await expect(pickedUnit(page)).toContainText('Jennifer Martínez Paz · DNI 12.345.678');
 
-    await page.getByRole('button', { name: 'Liberar Habitación 4' }).click();
+    await act(page, 'Acciones de Habitación 4', 'Liberar Habitación 4');
     await expect(page.locator('#fechaSalida')).toHaveValue('2026-03-15');
     await page.locator('#sedesModal').getByRole('button', { name: 'Liberar' }).click();
-    await expect(row('Habitación 4')).toContainText('Disponible');
+    await expect(pickedUnit(page)).toContainText('Disponible');
+    await expect(unitToggle(page, 's1', 'habitacion')).toHaveText('Habitación 4 · Disponible');
 
     const writes = mock.requests.filter((r) => r.method !== 'GET' && /^\/api\/(unidades|inquilinos)/.test(r.path));
     expect(writes.map((r) => [r.method, r.path, r.json])).toEqual([
