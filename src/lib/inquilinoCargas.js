@@ -31,9 +31,11 @@ const capitalize = (text) => (text ? text[0].toUpperCase() + text.slice(1) : '')
 /** "dd/mm/aaaa": the row only confirms the load; readings, consumption and amount are not shown (SPEC 18). */
 export const medicionRow = ({ fechaRegistro }) => formatFecha(fechaRegistro);
 
-/** "dd/mm/aaaa · $ 15.000,50 · •••• 1234 · Pendiente". */
+/** "dd/mm/aaaa · $ 15.000,50 · •••• 1234 · Pendiente"; without `ref4` (new vouchers, SPEC 26) that part is left out. */
 export const voucherRow = ({ timestamp, monto, ref4, estado }) =>
-  [formatFecha(timestamp), formatMonto(monto), `•••• ${ref4}`, capitalize(estado)].join(' · ');
+  [formatFecha(timestamp), formatMonto(monto), ref4 ? `•••• ${ref4}` : null, capitalize(estado)]
+    .filter(Boolean)
+    .join(' · ');
 
 /** "Diciembre 2026 · 24/12/2026": the period as it was sent and the send date (SPEC 19). */
 export const reciboRow = ({ periodo, enviadoEn }) => `${periodo} · ${formatFecha(enviadoEn)}`;

@@ -854,7 +854,6 @@ describe('Inquilinos', () => {
       expect(within(cargaDialog()).getByText('Jennifer Martínez · Habitación 4')).toBeTruthy();
       expect(identityValues()).toEqual(['Jennifer', 'Martínez', '12.345.678', 'jen@example.com', '4']);
 
-      fireEvent.change(document.querySelector('#ref4'), { target: { value: '1234' } });
       fireEvent.change(document.querySelector('#monto'), { target: { value: '50.000' } });
       await waitFor(() => expect(document.querySelector('[data-hs-file-upload]').dataset.ready).toBe('true'));
       fireEvent.change(document.querySelector('.dz-hidden-input'), { target: { files: [png('a.png')] } });

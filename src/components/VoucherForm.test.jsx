@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/re
 import VoucherForm from './VoucherForm';
 
 const IDENTITY = { nombre: 'Ana', apellido: 'Pérez', dni: '30111222', email: 'ana@example.com', habitacion: '4' };
-const fields = { ref4: '1234', monto: '50.000' };
+const fields = { monto: '50.000' };
 const image = (name = 'a.png', size = 10) => {
   const file = new File(['x'], name, { type: 'image/png' });
   Object.defineProperty(file, 'size', { value: size });
@@ -38,7 +38,7 @@ afterEach(() => {
 });
 
 describe('VoucherForm (SPEC 08)', () => {
-  it('shows the identity as text and only asks for the digits, the amount and the photos', async () => {
+  it('shows the identity as text and only asks for the amount and the photos (SPEC 26: no last 4 digits)', async () => {
     const { container, getByTestId } = renderForm();
     const identity = getByTestId('carga-identity');
     expect([...identity.querySelectorAll('dt')].map((dt) => dt.textContent)).toEqual([
@@ -51,16 +51,15 @@ describe('VoucherForm (SPEC 08)', () => {
     expect([...identity.querySelectorAll('dd')].map((dd) => dd.textContent)).toEqual(['Ana', 'Pérez', '30111222', 'ana@example.com', '4']);
     expect(within(identity).queryAllByRole('textbox')).toEqual([]);
     for (const id of ['nombre', 'apellido', 'dni', 'email', 'hab']) expect(container.querySelector(`#${id}`)).toBeNull();
-    expect(container.querySelector('#ref4')).toBeTruthy();
+    expect(container.querySelector('#ref4')).toBeNull();
+    expect(container.textContent).not.toContain('Últimos 4 dígitos');
     expect(container.querySelector('#monto')).toBeTruthy();
     expect(container.querySelector('#submitBtn').textContent).toBe('Enviar Voucher');
     await waitFor(() => expect(container.querySelector('.dz-hidden-input')).toBeTruthy());
   });
 
-  it('strips non-digits from ref4 (max 4) and invalid characters from the amount', () => {
+  it('strips invalid characters from the amount', () => {
     const { container } = renderForm();
-    fireEvent.change(container.querySelector('#ref4'), { target: { value: '12a3456' } });
-    expect(container.querySelector('#ref4').value).toBe('1234');
     fireEvent.change(container.querySelector('#monto'), { target: { value: '1a0.0b00,5$' } });
     expect(container.querySelector('#monto').value).toBe('10.000,5');
   });
@@ -69,9 +68,9 @@ describe('VoucherForm (SPEC 08)', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
     const { container } = renderForm();
-    await fillForm(container, { ref4: '12' });
+    await fillForm(container, { monto: '' });
     submit(container);
-    expect(banner(container).textContent).toBe('Los últimos 4 dígitos deben ser numéricos');
+    expect(banner(container).textContent).toBe('El monto depositado es requerido');
     expect(banner(container).dataset.tone).toBe('error');
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -97,17 +96,16 @@ describe('VoucherForm (SPEC 08)', () => {
     expect(url).toBe('http://localhost:3000/api/vouchers');
     expect(init.method).toBe('POST');
     expect(init.headers.Authorization).toBe('Bearer tenant-tok');
-    expect([...init.body.keys()]).toEqual(['nombre', 'apellido', 'dni', 'email', 'ref4', 'hab', 'monto', 'timestamp', 'files', 'files']);
-    expect(['nombre', 'dni', 'email', 'hab', 'ref4', 'monto'].map((key) => init.body.get(key))).toEqual([
+    expect([...init.body.keys()]).toEqual(['nombre', 'apellido', 'dni', 'email', 'hab', 'monto', 'timestamp', 'files', 'files']);
+    expect(['nombre', 'dni', 'email', 'hab', 'monto'].map((key) => init.body.get(key))).toEqual([
       'Ana',
       '30111222',
       'ana@example.com',
       '4',
-      '1234',
       '50.000',
     ]);
     expect(banner(container).dataset.tone).toBe('success');
-    expect(container.querySelector('#ref4').value).toBe('');
+    expect(container.querySelector('#monto').value).toBe('');
     expect(previews(container)).toHaveLength(0);
     expect(getByTestId('carga-identity').textContent).toContain('Ana');
   });
@@ -207,7 +205,7 @@ describe('VoucherForm (SPEC 08)', () => {
     submit(container);
     await waitFor(() => expect(banner(container)?.textContent).toBe('¡Voucher enviado correctamente!'));
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(fetchMock.mock.calls[1][1].body.get('ref4')).toBe('1234');
+    expect(fetchMock.mock.calls[1][1].body.get('monto')).toBe('50.000');
     expect(localStorage.getItem('pendingVouchers')).toBeNull();
   });
 });

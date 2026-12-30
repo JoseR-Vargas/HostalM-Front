@@ -11,7 +11,7 @@ const FILES_TOTAL_MESSAGE = 'Las imágenes superan 50 MB en total. Por favor, se
 const UPLOAD_LOAD_ERROR_MESSAGE = 'No se pudo cargar el selector de fotos. Recargá la página e intentá nuevamente.';
 const SEND_ERROR_MESSAGE = 'No se pudo enviar el comprobante. Revisá tu conexión e intentá nuevamente.';
 
-const EMPTY_FORM = { ref4: '', monto: '' };
+const EMPTY_FORM = { monto: '' };
 
 /** Fields sent to the backend, in the order the form always used (identity first). */
 function voucherData(identity, form) {
@@ -20,7 +20,6 @@ function voucherData(identity, form) {
     apellido: identity.apellido.trim(),
     dni: identity.dni.trim(),
     email: identity.email.trim(),
-    ref4: form.ref4.trim(),
     hab: identity.habitacion.trim(),
     monto: form.monto.trim(),
   };
@@ -55,12 +54,6 @@ export default function VoucherForm({ identity, token, inquilinoId, onUnauthoriz
   }, [banner]);
 
   const showBanner = (type, text) => setBanner({ type, text });
-
-  // Keep only what the field accepts while the user types.
-  const handleRef4Change = (event) => {
-    const digits = event.target.value.replace(/\D+/g, '').slice(0, 4);
-    setForm((current) => ({ ...current, ref4: digits }));
-  };
 
   const handleMontoChange = (event) => {
     const amount = event.target.value.replace(/[^\d.,]/g, '');
@@ -115,17 +108,6 @@ export default function VoucherForm({ identity, token, inquilinoId, onUnauthoriz
       <CargaIdentity identity={identity} />
 
       <FormRow>
-        <Field
-          id="ref4"
-          label="Últimos 4 dígitos del comprobante*"
-          type="text"
-          required
-          value={form.ref4}
-          maxLength={4}
-          pattern="\d{4}"
-          inputMode="numeric"
-          onChange={handleRef4Change}
-        />
         <Field
           id="monto"
           label="Monto depositado (ARS)*"

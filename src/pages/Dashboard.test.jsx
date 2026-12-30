@@ -90,7 +90,6 @@ describe('Dashboard', () => {
       'Nombre',
       'DNI',
       'Email',
-      'Ref 4',
       'Hab/Apto',
       'Monto',
       'Fecha',
@@ -111,11 +110,10 @@ describe('Dashboard', () => {
     expect(init.headers.Authorization).toBe('Bearer abc');
 
     expect(rows(container)).toHaveLength(1);
-    expect(cells(rows(container)[0]).slice(0, 7)).toEqual([
+    expect(cells(rows(container)[0]).slice(0, 6)).toEqual([
       'Ana Pérez',
       '30111222',
       'ana@example.com',
-      '1234',
       '5',
       '50.000',
       now.toLocaleDateString('es-AR'),
@@ -127,7 +125,7 @@ describe('Dashboard', () => {
     mockVouchers([{ timestamp: thisMonth }]);
     const { container } = renderPage();
     await loaded(container);
-    expect(cells(rows(container)[0])).toEqual(['', '—', '—', '—', '—', '—', now.toLocaleDateString('es-AR'), '—']);
+    expect(cells(rows(container)[0])).toEqual(['', '—', '—', '—', '—', now.toLocaleDateString('es-AR'), '—']);
   });
 
   it('renders an empty table when there are no vouchers', async () => {
@@ -153,7 +151,7 @@ describe('Dashboard', () => {
     await loaded(container);
 
     await waitFor(() => expect(thumbSrc(container)).toBe('blob:foto-1'));
-    const filesCell = rows(container)[0].querySelectorAll('td')[7];
+    const filesCell = rows(container)[0].querySelectorAll('td')[6];
     const img = filesCell.querySelector('img');
     expect(img.getAttribute('title')).toBe('Clic para ver completa');
 
@@ -245,7 +243,7 @@ describe('Dashboard', () => {
 
     fireEvent.error(container.querySelector('#voucherTableBody img'));
 
-    const filesCell = rows(container)[0].querySelectorAll('td')[7];
+    const filesCell = rows(container)[0].querySelectorAll('td')[6];
     expect(filesCell.querySelector('img').style.display).toBe('none');
     const link = filesCell.querySelector('a');
     expect(link.textContent).toBe('comp.png');
@@ -289,7 +287,7 @@ describe('Dashboard', () => {
     it('says «No se pudo cargar la foto.» when the photo does not load', async () => {
       mockApiWithImages([nuevo], { '/api/vouchers/v1/image/comp.png': 401 });
       const { container } = renderPage();
-      await waitFor(() => expect(rows(container)[0]?.querySelectorAll('td')[7].textContent).toBe('No se pudo cargar la foto.'));
+      await waitFor(() => expect(rows(container)[0]?.querySelectorAll('td')[6].textContent).toBe('No se pudo cargar la foto.'));
       expect(rows(container)[0].querySelector('img')).toBeNull();
     });
 
@@ -307,7 +305,7 @@ describe('Dashboard', () => {
       // A format the browser cannot draw falls back to a link to the downloaded copy, not to the API.
       await waitFor(() => expect(container.querySelector('#voucherTableBody img')?.getAttribute('src')).toBe('blob:foto-1'));
       fireEvent.error(container.querySelector('#voucherTableBody img'));
-      const link = rows(container)[0].querySelectorAll('td')[7].querySelector('a');
+      const link = rows(container)[0].querySelectorAll('td')[6].querySelector('a');
       expect(link.textContent).toBe('pago.heic');
       expect(link.getAttribute('href')).toBe('blob:foto-1');
       expect(apiLinks()).toEqual([]);
@@ -351,7 +349,7 @@ describe('Dashboard', () => {
     it('a legacy file that answers 401 says «No se pudo cargar la foto.»', async () => {
       mockVouchers([ana], { '/uploads/vouchers/comp.png': 401 });
       const { container } = renderPage();
-      await waitFor(() => expect(rows(container)[0]?.querySelectorAll('td')[7].textContent).toBe('No se pudo cargar la foto.'));
+      await waitFor(() => expect(rows(container)[0]?.querySelectorAll('td')[6].textContent).toBe('No se pudo cargar la foto.'));
       expect(uploadUrls(container)).toEqual([]);
     });
   });
