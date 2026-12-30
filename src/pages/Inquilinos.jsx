@@ -114,17 +114,19 @@ const inquilinoForm = (inquilino) => ({
   fechaVencimientoContrato: fechaInput(inquilino.fechaVencimientoContrato),
 });
 
-/** Sede and unit can be chosen when adding a tenant and while it is pending (SPEC 05). */
-const canChoosePlace = (modal) => modal.mode === 'create' || isPending(modal.inquilino);
+/** The unit is optional when adding a tenant and while it is pending (SPEC 05). */
+const unidadOpcional = (modal) => modal.mode === 'create' || isPending(modal.inquilino);
 
 function validateInquilinoForm(values, modal) {
   const errors = validateInquilino(values);
   if (errors.fechaEntrada) errors.fechaEntrada = 'Ingresá la fecha de registro';
-  if (canChoosePlace(modal) && !values.sedeId) errors.sedeId = 'Elegí la sede';
+  if (!values.sedeId) errors.sedeId = 'Elegí la sede';
+  // A confirmed tenant moves to another unit but always keeps one (SPEC 25).
+  if (!unidadOpcional(modal) && !values.unidadId) errors.unidadId = 'Elegí la unidad';
   return errors;
 }
 
-/** Body of POST /api/inquilinos and PATCH /api/inquilinos/:id. A confirmed tenant keeps its sede and unit. */
+/** Body of POST /api/inquilinos and PATCH /api/inquilinos/:id. */
 function inquilinoPayload(values, modal) {
   const trimmed = Object.fromEntries(
     ['nombre', 'apellido', 'dni', 'email', 'email2'].map((field) => [field, String(values[field] ?? '').trim()]),
@@ -132,7 +134,6 @@ function inquilinoPayload(values, modal) {
   const payload = { ...trimmed, fechaEntrada: values.fechaEntrada };
   // The contract expiry (SPEC 17) is edited only on an existing stay; empty clears it.
   if (modal.mode === 'edit') payload.fechaVencimientoContrato = values.fechaVencimientoContrato || null;
-  if (!canChoosePlace(modal)) return payload;
   return { ...payload, sedeId: values.sedeId, ...(values.unidadId && { unidadId: values.unidadId }) };
 }
 
@@ -298,10 +299,12 @@ export default function Inquilinos() {
   };
 
   const sedeOptions = sedes.filter((sede) => sede.activa !== false || sede._id === values.sedeId);
-  const unidadOptions =
-    modal?.kind === 'inquilino' && !canChoosePlace(modal)
+  // A confirmed tenant (SPEC 25) also sees its own unit while its current sede is chosen.
+  const unidadActual =
+    modal?.kind === 'inquilino' && !unidadOpcional(modal) && values.sedeId === modal.inquilino.sede?._id
       ? [modal.inquilino.unidad].filter(Boolean)
-      : unidadesLibres(sedes, values.sedeId);
+      : [];
+  const unidadOptions = [...unidadActual, ...unidadesLibres(sedes, values.sedeId)];
   const asignables = modal?.kind === 'asignar' ? unidadesLibres(sedes, modal.inquilino.sede?._id) : [];
 
   const modalKey = modal?.kind === 'inquilino' ? `inquilino:${modal.mode}` : modal?.kind;
@@ -424,7 +427,6 @@ export default function Inquilinos() {
                 as="select"
                 value={values.sedeId ?? ''}
                 onChange={handleChange('sedeId')}
-                disabled={!canChoosePlace(modal)}
                 error={Boolean(errors.sedeId)}
                 errorMessage={errors.sedeId}
               >
@@ -437,14 +439,16 @@ export default function Inquilinos() {
               </Field>
               <Field
                 id="inquilinoUnidad"
-                label="Unidad (opcional)"
+                label={unidadOpcional(modal) ? 'Unidad (opcional)' : 'Unidad'}
                 as="select"
                 value={values.unidadId ?? ''}
                 onChange={handleChange('unidadId')}
-                disabled={!canChoosePlace(modal) || !values.sedeId}
-                help={canChoosePlace(modal) ? 'Sin unidad, el inquilino queda pendiente.' : 'Un inquilino confirmado no cambia de unidad.'}
+                disabled={!values.sedeId}
+                error={Boolean(errors.unidadId)}
+                errorMessage={errors.unidadId}
+                help={unidadOpcional(modal) ? 'Sin unidad, el inquilino queda pendiente.' : 'Un inquilino confirmado siempre tiene unidad.'}
               >
-                <option value="">Sin unidad</option>
+                <option value="">{unidadOpcional(modal) ? 'Sin unidad' : 'Elegí la unidad'}</option>
                 {unidadOptions.map((unidad) => (
                   <option key={unidad._id} value={unidad._id}>
                     {unidadLabel(unidad)}

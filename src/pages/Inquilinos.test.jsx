@@ -460,7 +460,7 @@ describe('Inquilinos', () => {
     expect(writes(requests)).toEqual([]);
   });
 
-  it('«Editar» a confirmed tenant changes the date but not the sede or the unit', async () => {
+  it('«Editar» a confirmed tenant changes the date and keeps its sede and unit', async () => {
     const { requests } = fakeApi();
     renderPage();
     await loaded();
@@ -470,9 +470,7 @@ describe('Inquilinos', () => {
     expect(document.querySelector('#inquilinoEmail2').value).toBe('jen2@example.com');
     expect(document.querySelector('#inquilinoFechaEntrada').value).toBe('2025-03-01');
     expect(document.querySelector('#inquilinoSede').value).toBe('s1');
-    expect(document.querySelector('#inquilinoSede').disabled).toBe(true);
     expect(document.querySelector('#inquilinoUnidad').value).toBe('u1');
-    expect(document.querySelector('#inquilinoUnidad').disabled).toBe(true);
     type('inquilinoFechaEntrada', '2025-02-20');
     save();
 
@@ -489,10 +487,74 @@ describe('Inquilinos', () => {
           email2: 'jen2@example.com',
           fechaEntrada: '2025-02-20',
           fechaVencimientoContrato: JEN_VENCE,
+          sedeId: 's1',
+          unidadId: 'u1',
         },
         auth: 'Bearer abc',
       },
     ]);
+  });
+
+  describe('«Editar» moves a confirmed tenant (SPEC 25)', () => {
+    it('to another free unit of its sede: offers its own unit and the free active ones', async () => {
+      const { requests } = fakeApi();
+      renderPage();
+      await loaded();
+      chooseAction('Jennifer Martínez', 'Editar Jennifer Martínez');
+
+      expect(document.querySelector('#inquilinoSede').disabled).toBe(false);
+      expect(document.querySelector('#inquilinoUnidad').disabled).toBe(false);
+      expect(within(dialog()).getByText('Unidad')).toBeTruthy();
+      expect(within(dialog()).getByText('Un inquilino confirmado siempre tiene unidad.')).toBeTruthy();
+      expect(options('inquilinoUnidad')).toEqual([
+        ['', 'Elegí la unidad'],
+        ['u1', 'Habitación 4'],
+        ['u2', 'Apartamento 2A'],
+      ]);
+      type('inquilinoUnidad', 'u2');
+      save();
+
+      await waitFor(() => expect(cells('Jennifer Martínez')[4]).toBe('Apartamento 2A'));
+      expect(writes(requests)[0]).toMatchObject({
+        method: 'PATCH',
+        path: '/api/inquilinos/i1',
+        body: { sedeId: 's1', unidadId: 'u2' },
+      });
+      expect(cells('Jennifer Martínez')[7]).toBe('Confirmado');
+    });
+
+    it('to a unit of another sede', async () => {
+      const { requests } = fakeApi();
+      renderPage();
+      await loaded();
+      chooseAction('Jennifer Martínez', 'Editar Jennifer Martínez');
+
+      type('inquilinoSede', 's2');
+      expect(document.querySelector('#inquilinoUnidad').value).toBe('');
+      expect(options('inquilinoUnidad')).toEqual([
+        ['', 'Elegí la unidad'],
+        ['u9', 'Habitación 1'],
+      ]);
+      type('inquilinoUnidad', 'u9');
+      save();
+
+      await waitFor(() => expect(cells('Jennifer Martínez')[3]).toBe('Anexo'));
+      expect(cells('Jennifer Martínez')[4]).toBe('Habitación 1');
+      expect(writes(requests)[0].body).toMatchObject({ sedeId: 's2', unidadId: 'u9' });
+    });
+
+    it('asks for the unit when none is chosen and sends nothing', async () => {
+      const { requests } = fakeApi();
+      renderPage();
+      await loaded();
+      chooseAction('Jennifer Martínez', 'Editar Jennifer Martínez');
+
+      type('inquilinoSede', 's2');
+      save();
+
+      expect(within(dialog()).getByText('Elegí la unidad', { selector: '.error-message' })).toBeTruthy();
+      expect(writes(requests)).toEqual([]);
+    });
   });
 
   it('«Editar» shows «Vencimiento del contrato» next to «Fecha de registro» and saves a new expiry (SPEC 17)', async () => {
