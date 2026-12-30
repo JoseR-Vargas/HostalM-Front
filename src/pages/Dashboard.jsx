@@ -18,7 +18,7 @@ import {
   normalizeVoucherFiles,
 } from '../lib/voucherDashboard';
 
-const COLUMNS = ['Nombre', 'DNI', 'Email', 'Ref 4', 'Hab/Apto', 'Monto', 'Fecha', 'Archivos'];
+const COLUMNS = ['Nombre', 'DNI', 'Email', 'Hab/Apto', 'Monto', 'Fecha', 'Archivos'];
 
 function fileLabel(file, index) {
   return file.name || `Archivo ${index + 1}`;
@@ -80,7 +80,6 @@ function VoucherRow({ voucher, apiBase, token, onOpenImage }) {
     `${voucher.nombre || ''} ${voucher.apellido || ''}`.trim(),
     voucher.dni || '—',
     voucher.email || '—',
-    voucher.ref4 || '—',
     voucher.hab || '—',
     voucher.monto || '—',
     formatVoucherDate(voucher),

@@ -92,7 +92,6 @@ describe('Vouchers', () => {
       });
       const { container } = renderPage();
       await screen.findByTestId('carga-identity');
-      fireEvent.change(container.querySelector('#ref4'), { target: { value: '1234' } });
       fireEvent.change(container.querySelector('#monto'), { target: { value: '50.000' } });
       await waitFor(() => expect(container.querySelector('[data-hs-file-upload]').dataset.ready).toBe('true'));
       fireEvent.change(container.querySelector('.dz-hidden-input'), {

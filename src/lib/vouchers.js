@@ -4,8 +4,6 @@ import { validateVoucherFiles } from './files';
 import { validateVoucherAmount } from './money';
 import { isValidEmail } from './validators';
 
-const REF4_REGEX = /^\d{4}$/;
-
 /** Returns every validation error in the original order (the form shows only the first). */
 export function validateVoucherForm(data, files) {
   const errors = [];
@@ -14,7 +12,6 @@ export function validateVoucherForm(data, files) {
   if (!data.dni) errors.push('El DNI es requerido');
   if (!data.email) errors.push('El correo electrónico es requerido');
   if (data.email && !isValidEmail(data.email)) errors.push('El correo electrónico no es válido');
-  if (!REF4_REGEX.test(data.ref4)) errors.push('Los últimos 4 dígitos deben ser numéricos');
   if (!data.hab) errors.push('El número de habitación/apartamento es requerido');
   errors.push(...validateVoucherAmount(data.monto));
   errors.push(...validateVoucherFiles(files));

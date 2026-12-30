@@ -6,7 +6,6 @@ const data = {
   apellido: 'Pérez',
   dni: '30111222',
   email: 'ana@example.com',
-  ref4: '1234',
   hab: '5',
   monto: '50.000',
 };
@@ -25,25 +24,25 @@ describe('validateVoucherForm', () => {
   });
 
   it('reports required fields in the form order', () => {
-    const empty = { nombre: '', apellido: '', dni: '', email: '', ref4: '', hab: '', monto: '' };
+    const empty = { nombre: '', apellido: '', dni: '', email: '', hab: '', monto: '' };
     expect(validateVoucherForm(empty, [])).toEqual([
       'El nombre es requerido',
       'El apellido es requerido',
       'El DNI es requerido',
       'El correo electrónico es requerido',
-      'Los últimos 4 dígitos deben ser numéricos',
       'El número de habitación/apartamento es requerido',
       'El monto depositado es requerido',
       'Debes adjuntar al menos una imagen del comprobante',
     ]);
   });
 
-  it('rejects invalid email and ref4 that is not exactly 4 digits', () => {
-    expect(validateVoucherForm({ ...data, email: 'bad', ref4: '12a4' }, [image()])).toEqual([
-      'El correo electrónico no es válido',
-      'Los últimos 4 dígitos deben ser numéricos',
-    ]);
-    expect(validateVoucherForm({ ...data, ref4: '123' }, [image()])).toHaveLength(1);
+  it('rejects an invalid email', () => {
+    expect(validateVoucherForm({ ...data, email: 'bad' }, [image()])).toEqual(['El correo electrónico no es válido']);
+  });
+
+  it('SPEC 26: does not ask for the last 4 digits', () => {
+    expect(validateVoucherForm(data, [image()])).toEqual([]);
+    expect(validateVoucherForm({ ...data, ref4: '12a' }, [image()])).toEqual([]);
   });
 
   it('flags amounts below 1.000 and amounts without thousands separators', () => {
@@ -76,7 +75,7 @@ describe('buildVoucherFormData', () => {
   it('appends the fields, a timestamp and one `files` entry per image', () => {
     const form = buildVoucherFormData(data, [image('a.png'), image('b.png')]);
     expect([...form.keys()]).toEqual([
-      'nombre', 'apellido', 'dni', 'email', 'ref4', 'hab', 'monto', 'timestamp', 'files', 'files',
+      'nombre', 'apellido', 'dni', 'email', 'hab', 'monto', 'timestamp', 'files', 'files',
     ]);
     expect(form.get('monto')).toBe('50.000');
     expect(Number.isNaN(Date.parse(form.get('timestamp')))).toBe(false);

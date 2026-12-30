@@ -71,6 +71,12 @@ describe('voucherRow', () => {
     expect(voucherRow(VOUCHER)).toBe('21/12/2026 · $ 15.000,50 · •••• 1234 · Pendiente');
   });
 
+  it('SPEC 26: leaves the last 4 digits out when the voucher has none', () => {
+    const { ref4: _ref4, ...sinRef4 } = VOUCHER;
+    expect(voucherRow(sinRef4)).toBe('21/12/2026 · $ 15.000,50 · Pendiente');
+    expect(voucherRow({ ...VOUCHER, ref4: '' })).toBe('21/12/2026 · $ 15.000,50 · Pendiente');
+  });
+
   it('capitalizes any status', () => {
     expect(voucherRow({ ...VOUCHER, estado: 'aprobado', monto: 20000 })).toBe('21/12/2026 · $ 20.000 · •••• 1234 · Aprobado');
   });
